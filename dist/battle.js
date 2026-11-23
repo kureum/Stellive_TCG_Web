@@ -33,9 +33,10 @@ function buttonForSlot(action, side, slot, label) {
   return `<button class="slot-action" data-action="${action}" data-side="${side}" data-x="${slot.x}" data-y="${slot.y}">${label}</button>`;
 }
 
-function cardButton(id, rotated = false, attributes = "") {
+function cardButton(id, rotated = false, attributes = "", faceDown = false) {
   const card = cards.get(id);
-  return `<button class="card${rotated ? " rotated" : ""}" data-card="${id}" aria-label="${card.name} 상세" aria-pressed="${id === selection}" ${attributes}><img src="${art(id)}" alt=""></button>`;
+  const image = faceDown ? "../assets/Card_Backside.webp" : art(id);
+  return `<button class="card${rotated ? " rotated" : ""}" data-card="${id}" aria-label="${card.name} 상세" aria-pressed="${id === selection}" ${attributes}><img src="${image}" alt=""></button>`;
 }
 
 function drawSide(key) {
@@ -53,12 +54,22 @@ function drawSide(key) {
       return `<div class="slot empty" ${coordinate}><span class="empty-mark" aria-hidden="true">◇</span>${action}</div>`;
     }
     const guest = slot.guest;
-    const character = guest
-      ? cardButton(guest.card.id, guest.side === "enemy", `data-slot-side="${key}" ${coordinate}`)
-      : '<span class="empty-mark" aria-hidden="true">◇</span>';
-    let status = guest ? `<span class="stats">체력 ${match.hp(slot)} · 텐션 ${guest.card.tension}</span>` : "<small>빈 출연 자리</small>";
-    if (target?.type === "appear" && !match.appearError("player", target.index, slot)) {
-      status = buttonForSlot("appear", key, slot, "앞면 출연");
+    let character = '<span class="empty-mark" aria-hidden="true">◇</span>';
+    if (guest?.faceDown && guest.side === "enemy") {
+      character = '<div class="card rotated" aria-label="상대 뒷면 캐릭터" role="img"><img src="../assets/Card_Backside.webp" alt=""></div>';
+    } else if (guest) {
+      character = cardButton(guest.card.id, guest.side === "enemy", `data-slot-side="${key}" ${coordinate}`, guest.faceDown);
+    }
+    let status = "<small>빈 출연 자리</small>";
+    if (guest) status = guest.faceDown ? "<small>뒷면 출연</small>"
+      : `<span class="stats">체력 ${match.hp(slot)} · 텐션 ${guest.card.tension}</span>`;
+    if (target?.type === "appear" && key === "player") {
+      const options = [];
+      if (!match.appearError("player", target.index, slot)) options.push(buttonForSlot("appear", key, slot, "앞면 출연"));
+      if (!match.appearError("player", target.index, slot, true)) options.push(buttonForSlot("face-down", key, slot, "뒷면 출연"));
+      if (options.length) status = options.join("");
+    } else if (target?.type === "flip" && target.slot === slot) {
+      status = buttonForSlot("flip", key, slot, "플립 출연");
     } else if (target?.type === "move" && match.canMove("player", target.side, target.slot, key, slot)) {
       status = buttonForSlot("move", key, slot, "이동");
     }
@@ -132,6 +143,7 @@ function waitForOpponent() {
       const slot = match.players.enemy.slots.find((slot) => match.canInstall("enemy", slot));
       if (slot) match.install("enemy", slot, 0);
     } else {
+      match.tryEnemyAppearance();
       match.finishAction("enemy");
     }
     render();
@@ -211,16 +223,24 @@ function selectBattleCard(button) {
   if (handIndex !== undefined && match.phase === "main" && match.actor === "player" && !match.usedAction &&
       cards.get(card).kind === "Character") {
     const index = Number(handIndex);
-    const empty = match.players.player.slots.find((slot) => slot.broadcast && !slot.guest);
-    const error = match.appearError("player", index, empty);
-    target = error ? { hint: error } : { type: "appear", index, hint: "앞면 출연할 내 방송 슬롯을 선택하세요." };
+    const empty = match.players.player.slots.filter((slot) => slot.broadcast && !slot.guest);
+    const canAppear = empty.some((slot) => !match.appearError("player", index, slot) ||
+      !match.appearError("player", index, slot, true));
+    target = canAppear ? { type: "appear", index, hint: "내 방송 슬롯에서 출연 방식을 선택하세요." }
+      : { hint: match.appearError("player", index, empty[0]) };
   } else if (slotSide) {
     const slot = match.slot(slotSide, Number(x), Number(y));
     if (slot.guest?.side === "player" && match.phase === "main" && match.actor === "player" && !match.usedAction) {
-      const canMove = Object.entries(match.players).some(([key, side]) =>
-        side.slots.some((to) => match.canMove("player", slotSide, slot, key, to)));
-      target = canMove ? { type: "move", side: slotSide, slot, hint: "이동할 방송 슬롯을 선택하세요." }
-        : { hint: "현재 이동할 수 있는 방송 슬롯이 없습니다." };
+      if (slot.guest.faceDown) {
+        const error = match.flipError("player", slot);
+        target = error ? { hint: error } : { type: "flip", slot,
+          hint: `시청자 ${format(slot.guest.card.appearCost)}명을 사용해 플립 출연합니다.` };
+      } else {
+        const canMove = Object.entries(match.players).some(([key, side]) =>
+          side.slots.some((to) => match.canMove("player", slotSide, slot, key, to)));
+        target = canMove ? { type: "move", side: slotSide, slot, hint: "이동할 방송 슬롯을 선택하세요." }
+          : { hint: "현재 이동할 수 있는 방송 슬롯이 없습니다." };
+      }
     }
   }
   selection = card;
@@ -248,8 +268,14 @@ document.addEventListener("click", (event) => {
       openSetup(slot);
     } else {
       if (!target) return;
-      const changed = action === "appear" ? match.appear("player", target.index, slot)
-        : match.move("player", target.side, target.slot, side, slot);
+      let changed;
+      if (action === "flip") {
+        changed = match.flip("player", slot);
+      } else if (action === "move") {
+        changed = match.move("player", target.side, target.slot, side, slot);
+      } else {
+        changed = match.appear("player", target.index, slot, action === "face-down");
+      }
       if (changed) {
         target = null;
         render();

@@ -23,7 +23,7 @@ class BroadcastMatch {
     }
     return {
       idol: deck.Idol[0], main, hand: main.splice(0, 5), broadcasts: [...deck.Broadcast],
-      rest: [], viewers: 0,
+      rest: [], viewers: 0, lastFaceDownTurn: 0,
       slots: [1, 2, 3].flatMap((x) => [1, 2].map((y) => ({ x, y, broadcast: null, guest: null }))),
     };
   }
@@ -62,33 +62,84 @@ class BroadcastMatch {
 
   effect(card, ref) { return card.effects?.find((effect) => effect.ref === ref)?.params ?? {}; }
 
-  appearError(side, index, slot) {
+  appearError(side, index, slot, faceDown = false) {
     const player = this.players[side];
     const card = player.hand[index];
     if (this.phase !== "main" || this.actor !== side || this.usedAction) return "현재 행동권으로 출연할 수 없습니다.";
     if (card?.kind !== "Character") return "캐릭터 카드만 출연할 수 있습니다.";
     if (!player.slots.includes(slot) || !slot.broadcast || slot.guest) return "내 방송이 설치된 빈 슬롯을 선택하세요.";
+    if (faceDown) {
+      if (player.lastFaceDownTurn === this.turn) return "이번 턴에는 이미 뒷면 출연했습니다.";
+      if (card.appearCost >= 10000) return "출연 코스트가 10,000 미만인 캐릭터만 뒷면 출연할 수 있습니다.";
+      if (this.effect(slot.broadcast, "broadcast.always.noFaceDownSummonAndDisablePreCollabEffects").forbidFaceDownSummon) {
+        return "이 방송 슬롯에서는 뒷면 출연할 수 없습니다.";
+      }
+      return "";
+    }
     if (card.effects?.some((effect) => effect.timing === "OnAppear")) return "이 카드의 출연 효과는 웹 이식 중입니다.";
     if (player.viewers < card.appearCost) return "출연에 필요한 시청자가 부족합니다.";
     return "";
   }
 
-  appear(side, index, slot) {
-    if (this.appearError(side, index, slot)) return false;
+  appear(side, index, slot, faceDown = false) {
+    if (this.appearError(side, index, slot, faceDown)) return false;
     const player = this.players[side];
     const [card] = player.hand.splice(index, 1);
-    player.viewers -= card.appearCost;
-    slot.guest = { card, side, appeared: this.turn, moved: 0, lockedUntil: 0 };
+    slot.guest = { card, side, appeared: this.turn, moved: 0, lockedUntil: 0, faceDown };
     this.usedAction = true;
-    this.log.unshift(`‘${card.name}’ 앞면 출연 · 시청자 −${card.appearCost.toLocaleString("ko-KR")}`);
+    if (faceDown) {
+      player.lastFaceDownTurn = this.turn;
+      const name = side === "player" ? `‘${card.name}’` : "상대 캐릭터";
+      this.log.unshift(`${name} 뒷면 출연 · 방송 슬롯 (${slot.x}, ${slot.y})`);
+    } else {
+      player.viewers -= card.appearCost;
+      this.log.unshift(`‘${card.name}’ 앞면 출연 · 시청자 −${card.appearCost.toLocaleString("ko-KR")}`);
+    }
     return true;
+  }
+
+  flipError(side, slot) {
+    const player = this.players[side];
+    if (this.phase !== "main" || this.actor !== side || this.usedAction) return "현재 행동권으로 플립 출연할 수 없습니다.";
+    if (!player.slots.includes(slot) || slot.guest?.side !== side || !slot.guest.faceDown) {
+      return "내 뒷면 캐릭터만 플립 출연할 수 있습니다.";
+    }
+    if (slot.guest.appeared >= this.turn) return "뒷면 출연한 턴에는 플립 출연할 수 없습니다.";
+    if (player.viewers < slot.guest.card.appearCost) return "플립 출연에 필요한 시청자가 부족합니다.";
+    return "";
+  }
+
+  flip(side, slot) {
+    if (this.flipError(side, slot)) return false;
+    const guest = slot.guest;
+    this.players[side].viewers -= guest.card.appearCost;
+    guest.faceDown = false;
+    guest.appeared = this.turn;
+    this.usedAction = true;
+    this.log.unshift(`‘${guest.card.name}’ 플립 출연 · 시청자 −${guest.card.appearCost.toLocaleString("ko-KR")}`);
+    return true;
+  }
+
+  tryEnemyAppearance() {
+    if (this.phase !== "main" || this.actor !== "enemy") return false;
+    const { slots, hand } = this.players.enemy;
+    const flipSlot = slots.find((slot) => !this.flipError("enemy", slot));
+    if (flipSlot) return this.flip("enemy", flipSlot);
+    for (const faceDown of [false, true]) {
+      for (const slot of slots) {
+        if (!slot.broadcast || slot.guest) continue;
+        const index = hand.findIndex((_, index) => !this.appearError("enemy", index, slot, faceDown));
+        if (index !== -1) return this.appear("enemy", index, slot, faceDown);
+      }
+    }
+    return false;
   }
 
   canMove(side, fromSide, from, toSide, to) {
     const guest = from?.guest;
     if (this.phase !== "main" || this.actor !== side || this.usedAction || guest?.side !== side ||
         !this.players[fromSide]?.slots.includes(from) || !this.players[toSide]?.slots.includes(to) ||
-        guest.appeared === this.turn || guest.moved === this.turn || guest.lockedUntil >= this.turn ||
+        guest.faceDown || guest.appeared === this.turn || guest.moved === this.turn || guest.lockedUntil >= this.turn ||
         !to?.broadcast || to.guest) return false;
     if (guest.card.effects?.some((effect) => effect.ref === "character.passive.doubleStepMoveNoJump")) return false;
     return fromSide === toSide ? this.adjacent(from, to) : from.y === 2 && to.y === 2 && from.x + to.x === 4;
@@ -124,13 +175,14 @@ class BroadcastMatch {
         if (slot.guest?.side !== side) continue;
         const { card } = slot.guest;
         const tagged = this.effect(slot.broadcast, "broadcast.always.taggedOccupantPrepViewersBonus");
-        const broadcastBonus = tagged.tag ? (card.hashtags?.includes(tagged.tag) ? tagged.amount : 0)
+        const broadcastBonus = tagged.tag ? (!slot.guest.faceDown && card.hashtags?.includes(tagged.tag) ? tagged.amount : 0)
           : slot.broadcast.viewersModifier ?? 0;
         gain += base + broadcastBonus;
+        if (slot.guest.faceDown) continue;
         gain += this.effect(card, "character.passive.reduceOwnerPrepViewers").amount ?? 0;
         const adjacentBonus = this.effect(card, "character.passive.viewersBonusIfAdjacentToTag");
         if (adjacentBonus.tag && platform.slots.some((neighbor) => this.adjacent(slot, neighbor) &&
-            neighbor.guest?.side === side && neighbor.guest.card.hashtags?.includes(adjacentBonus.tag))) {
+            neighbor.guest?.side === side && !neighbor.guest.faceDown && neighbor.guest.card.hashtags?.includes(adjacentBonus.tag))) {
           gain += adjacentBonus.amount;
         }
       }
