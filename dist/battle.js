@@ -34,6 +34,26 @@ function buttonForSlot(action, side, slot, label) {
   return `<button class="slot-action" data-action="${action}" data-side="${side}" data-x="${slot.x}" data-y="${slot.y}">${label}</button>`;
 }
 
+function slotCharacter(side, slot) {
+  return byId(side).querySelector(`[data-slot-side="${side}"][data-x="${slot.x}"][data-y="${slot.y}"]`);
+}
+
+function animateMove(origin, destination) {
+  if (!origin || !destination?.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const end = destination.getBoundingClientRect();
+  const x = origin.left - end.left;
+  const y = origin.top - end.top;
+  const distance = Math.hypot(x, y);
+  if (distance < 1) return;
+  destination.classList.add("card-moving");
+  const animation = destination.animate(
+    [{ translate: `${x}px ${y}px` }, { translate: "0px 0px" }],
+    { duration: Math.min(580, Math.max(300, 220 + distance * 0.75)), easing: "cubic-bezier(.25,.6,.3,1)" }
+  );
+  const cleanup = () => destination.classList.remove("card-moving");
+  animation.finished.then(cleanup, cleanup);
+}
+
 function cardButton(id, rotated = false, attributes = "", faceDown = false) {
   const card = cards.get(id);
   const image = faceDown ? "../assets/Card_Backside.webp" : art(id);
@@ -390,6 +410,7 @@ document.addEventListener("click", (event) => {
     } else {
       if (!target) return;
       let changed;
+      let origin;
       if (action === "collab") {
         const result = match.collab("player", target.side, target.slot, side, slot);
         if (result) openCollab(result);
@@ -401,6 +422,7 @@ document.addEventListener("click", (event) => {
       } else if (action === "flip") {
         changed = match.flip("player", slot);
       } else if (action === "move") {
+        origin = slotCharacter(target.side, target.slot)?.getBoundingClientRect();
         changed = match.move("player", target.side, target.slot, side, slot);
       } else {
         changed = match.appear("player", target.index, slot, action === "face-down");
@@ -409,6 +431,7 @@ document.addEventListener("click", (event) => {
         target = null;
         render();
         showCard(selection);
+        if (origin) animateMove(origin, slotCharacter(side, slot));
       }
     }
   } else if (card) {

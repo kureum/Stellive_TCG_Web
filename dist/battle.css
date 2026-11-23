@@ -134,3 +134,5 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
 @keyframes collab-flash{0%,35%,100%{opacity:.25}50%{opacity:1;scale:1.4}}
 @keyframes collab-exit{100%{opacity:.16;scale:.88;filter:grayscale(1);clip-path:polygon(0 0,48% 0,54% 37%,47% 48%,56% 65%,49% 100%,0 100%,0 0,55% 0,100% 0,100% 100%,56% 100%,62% 65%,53% 48%,60% 36%,55% 0)}}
 @media(prefers-reduced-motion:reduce){.collab-card img,.collab-impact{animation:none}.collab-defeated img{opacity:.35}}
+
+.card.card-moving{z-index:6;pointer-events:none}
