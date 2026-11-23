@@ -47,13 +47,13 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
   .player .identity,.player .zones{grid-row:2}
 }
 
-#battle{grid-template-areas:"turn" "enemy" "player" "idol" "hand";grid-template-columns:minmax(0,1fr)}
+#battle{grid-template-areas:"turn" "notice" "enemy" "player" "idol" "hand";grid-template-rows:42px auto minmax(0,1fr) minmax(0,1fr) auto auto;grid-template-columns:minmax(0,1fr)}
 .turn{grid-area:turn}
 .enemy{grid-area:enemy}
 .player{grid-area:player}
 .player-idol{grid-area:idol}
 .hand-band{grid-area:hand;grid-template-columns:72px minmax(0,1fr)}
-.turn-action{grid-row:2/4;grid-column:1;align-self:center;z-index:1;pointer-events:none}
+.turn-action{grid-row:3/5;grid-column:1;align-self:center;z-index:1;pointer-events:none}
 .turn-control{display:grid;grid-template-rows:14px 42px 14px;justify-items:center;align-items:center;gap:4px}
 #end{inline-size:96px;block-size:42px;padding:0;font-size:.86rem;pointer-events:auto}
 #end:disabled{background:#525762;border-color:#777b85;color:#f3f3f5;opacity:.65;cursor:default}
@@ -80,7 +80,7 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
   #battle{--field-inset:10px;--field-gap:7px}
 }
 @media(max-width:580px){
-  #battle{grid-template-areas:"turn" "enemy" "player" "action" "idol" "hand";grid-template-rows:38px auto auto auto auto auto}
+  #battle{grid-template-areas:"turn" "notice" "enemy" "player" "action" "idol" "hand";grid-template-rows:38px auto auto auto auto auto auto}
   #battle{--mobile-zone-width:140px}
   .zones{inline-size:var(--mobile-zone-width);justify-content:center}
   .turn-action{grid-area:action;justify-self:end;inline-size:var(--mobile-zone-width);margin-inline-end:8px}
@@ -92,3 +92,7 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
 .battle-nav a{padding:6px 8px;color:#dbd4f0;text-decoration:none;font-size:.85rem;white-space:nowrap}
 .battle-nav a:hover{color:#fff;text-decoration:underline}
 @media(max-width:580px){.top .battle-nav a{padding:4px;font-size:.72rem}}
+
+.match-note{grid-area:notice;margin:0;padding:6px 12px;color:#cbd4ef;background:#151a32;font-size:.8rem;line-height:1.35;text-align:center}
+.slot-action{border:1px solid #8581ba;border-radius:5px;background:#332c59;color:#f4eeff;padding:4px 6px;font-size:.75rem}
+.slot-action:hover{background:#493d7b}

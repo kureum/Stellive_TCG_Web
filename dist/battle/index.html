@@ -1,11 +1,12 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="스텔라이브 TCG 대전 화면 검수용 시안"><title>Dreamers’ Stage · 대전</title><link rel="stylesheet" href="../battle.css"><script defer src="../cards.js"></script><script defer src="../assets-index.js"></script><script defer src="../deck-rules.js"></script><script defer src="../battle.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="스텔라이브 TCG 대전 화면 검수용 시안"><title>Dreamers’ Stage · 대전</title><link rel="stylesheet" href="../battle.css"><script defer src="../cards.js"></script><script defer src="../assets-index.js"></script><script defer src="../deck-rules.js"></script><script defer src="../battle-engine.js"></script><script defer src="../battle.js"></script></head>
 <body>
 <header class="top"><div class="brand"><span class="star" aria-hidden="true">✦</span><div><strong>DREAMERS’ STAGE</strong><small>스텔라이브 TCG</small></div></div><nav class="battle-nav" aria-label="화면 이동"><a href="../">메인</a><a href="../lobby/">대전 로비</a><a href="../deck/">덱 편집</a></nav><button id="reset" class="quiet">시안 초기화</button></header>
 <main>
-<section id="battle" aria-label="대전 전장">
+<section id="battle" aria-label="방송 플랫폼">
   <div class="turn"><span>TURN <b id="round">04</b></span><strong id="owner">내 턴</strong><span id="battle-source">메인 게임</span></div>
+  <p class="match-note" id="match-note" role="status"></p>
   <div id="enemy" class="side enemy"></div>
   <div id="player" class="side player"></div>
   <div class="turn-action">

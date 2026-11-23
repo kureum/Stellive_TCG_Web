@@ -8,74 +8,69 @@ const cards = new Map(
 );
 const kind = { Idol: "아이돌", Broadcast: "방송", Character: "캐릭터", Content: "콘텐츠" };
 const art = (id) => "../assets/" + (availableArt.has(id) ? id : "Card_Backside") + ".webp";
-const sides = {
-  enemy: {
-    label: "상대", idol: "IDOL-STL10", viewers: 18000, deck: 21, broadcastDeck: 3,
-    rest: ["CNTS-STR016"], broadcasts: ["BRST-STL003", "BRST-STL010", "BRST-STL001"],
-    field: ["CHTR-STR005", "CHTR-STR009", null],
-  },
-  player: {
-    label: "나", idol: "IDOL-STL04", viewers: 24500, deck: 20, broadcastDeck: 3,
-    rest: ["CNTS-STR001", "CHTR-PST001"], broadcasts: ["BRST-STL004", "BRST-STL008", "BRST-STL001"],
-    field: ["CHTR-STR001", null, "CHTR-STR004"],
-  },
-};
-let hand = ["CHTR-STR003", "CNTS-STR002", "CHTR-PST004", "CNTS-STR005", "CHTR-STR002"];
-let initialLog = ["내 턴이 시작되었습니다.", "상대 전장에 메이드 린이 출연했습니다."];
 const preset = Number(new URLSearchParams(location.search).get("preset"));
 const savedIds = Number.isInteger(preset) && preset >= 1 && preset <= 5
-  ? deckRules.readPresets(cards)[preset - 1]
-  : null;
+  ? deckRules.readPresets(cards)[preset - 1] : null;
 const savedDeck = savedIds && deckRules.inspect(savedIds, cards);
-const usingPreset = Boolean(savedDeck && !savedDeck.error);
-if (usingPreset) {
-  const { Idol: [idol], Broadcast: broadcasts, Main: main } = savedDeck.groups;
-  Object.assign(sides.player, {
-    idol: idol.id, deck: main.length - 5, broadcastDeck: broadcasts.length - 3,
-    rest: [], broadcasts: broadcasts.slice(0, 3).map((card) => card.id),
-    field: [null, null, null], viewers: idol.baseViewersPerPrep,
-  });
-  hand = main.slice(0, 5).map((card) => card.id);
-  initialLog = [`프리셋 ${preset}으로 검수용 전장을 열었습니다.`];
-  byId("battle-source").textContent = `프리셋 ${preset} · 시안`;
+function reviewDeck(id) {
+  const idol = cards.get(id);
+  const group = (candidates, limit) => {
+    const eligible = candidates.filter((card) => deckRules.compatible(card, idol));
+    return [...eligible, ...eligible, ...eligible].slice(0, limit);
+  };
+  return { Idol: [idol], Broadcast: group(catalog.broadcasts, 9),
+    Main: group([...catalog.characters, ...catalog.contents], 40) };
 }
-let selection = hand[0];
-let myTurn = true;
-const initialTurn = usingPreset ? 1 : 4;
-let turn = initialTurn;
-let messages = [...initialLog];
+const playerDeck = savedDeck && !savedDeck.error ? savedDeck.groups : reviewDeck("IDOL-STL04");
+const enemyDeck = reviewDeck("IDOL-STL10");
+let match;
+let opponentTimer;
+let selection;
+let target;
+let setupSlot;
 
-function cardButton(id, rotated = false) {
+function buttonForSlot(action, side, slot, label) {
+  return `<button class="slot-action" data-action="${action}" data-side="${side}" data-x="${slot.x}" data-y="${slot.y}">${label}</button>`;
+}
+
+function cardButton(id, rotated = false, attributes = "") {
   const card = cards.get(id);
-  return `<button class="card${rotated ? " rotated" : ""}" data-card="${id}" aria-label="${card.name} 상세" aria-pressed="${id === selection}"><img src="${art(id)}" alt=""></button>`;
+  return `<button class="card${rotated ? " rotated" : ""}" data-card="${id}" aria-label="${card.name} 상세" aria-pressed="${id === selection}" ${attributes}><img src="${art(id)}" alt=""></button>`;
 }
 
 function drawSide(key) {
-  const side = sides[key];
-  // Unity uses each owner's perspective. The front rows meet at y=2,
-  // with opposite x coordinates across the center line.
+  const side = match.players[key];
   const enemy = key === "enemy";
+  const label = enemy ? "상대" : "나";
   const columns = enemy ? [3, 2, 1] : [1, 2, 3];
   const rows = enemy ? [1, 2] : [2, 1];
   const slots = rows.flatMap((y) => columns.map((x) => {
+    const slot = match.slot(key, x, y);
     const coordinate = `data-x="${x}" data-y="${y}"`;
-    if (y === 1) {
-      return `<div class="slot empty" ${coordinate}><span class="empty-mark" aria-hidden="true">◇</span><small>빈 방송 자리</small></div>`;
+    if (!slot.broadcast) {
+      const action = !enemy && match.canInstall(key, slot)
+        ? buttonForSlot("setup", key, slot, "방송 설치") : "<small>빈 방송 슬롯</small>";
+      return `<div class="slot empty" ${coordinate}><span class="empty-mark" aria-hidden="true">◇</span>${action}</div>`;
     }
-    const broadcast = side.broadcasts[x - 1];
-    const id = side.field[x - 1];
-    const card = cards.get(id);
-    const character = card ? cardButton(id, enemy) : '<span class="empty-mark" aria-hidden="true">◇</span>';
-    const status = card ? `<span class="stats">체력 ${card.hpMax} · 텐션 ${card.tension}</span>` : '<small>빈 출연 자리</small>';
-    return `<div class="slot occupied ${id ? "" : "empty"}" ${coordinate}>${character}<div class="slot-info"><button class="broadcast" data-card="${broadcast}" aria-pressed="${broadcast === selection}">${cards.get(broadcast).name}</button>${status}</div></div>`;
+    const guest = slot.guest;
+    const character = guest
+      ? cardButton(guest.card.id, guest.side === "enemy", `data-slot-side="${key}" ${coordinate}`)
+      : '<span class="empty-mark" aria-hidden="true">◇</span>';
+    let status = guest ? `<span class="stats">체력 ${match.hp(slot)} · 텐션 ${guest.card.tension}</span>` : "<small>빈 출연 자리</small>";
+    if (target?.type === "appear" && !match.appearError("player", target.index, slot)) {
+      status = buttonForSlot("appear", key, slot, "앞면 출연");
+    } else if (target?.type === "move" && match.canMove("player", target.side, target.slot, key, slot)) {
+      status = buttonForSlot("move", key, slot, "이동");
+    }
+    return `<div class="slot occupied ${guest ? "" : "empty"}" ${coordinate}>${character}<div class="slot-info"><button class="broadcast" data-card="${slot.broadcast.id}" aria-pressed="${slot.broadcast.id === selection}">${slot.broadcast.name}</button>${status}</div></div>`;
   }));
-  const idolName = enemy ? `<b>${cards.get(side.idol).name}</b>` : "";
-  const idol = `${idolName}<div class="idol-card-space">${cardButton(side.idol, enemy)}</div>`;
-  byId(key).innerHTML = `<div class="identity"><small>${side.label}${enemy ? " · 손패 4장" : ""}</small>${idol}<div class="viewers">시청자<strong>${format(side.viewers)}</strong></div></div>
-    <div class="lanes" aria-label="${side.label} 방송 슬롯">${slots.join("")}</div>
+  const idolName = enemy ? `<b>${side.idol.name}</b>` : "";
+  const idol = `${idolName}<div class="idol-card-space">${cardButton(side.idol.id, enemy)}</div>`;
+  byId(key).innerHTML = `<div class="identity"><small>${label}${enemy ? " · 손패 " + side.hand.length + "장" : ""}</small>${idol}<div class="viewers">시청자<strong>${format(side.viewers)}</strong></div></div>
+    <div class="lanes" aria-label="${label} 방송 슬롯">${slots.join("")}</div>
     <div class="zones">
-      <button class="zone-btn" data-side="${key}" data-zone="deck">덱 <b>${side.deck}</b></button>
-      <button class="zone-btn" data-side="${key}" data-zone="broadcastDeck">방송 덱 <b>${side.broadcastDeck}</b></button>
+      <button class="zone-btn" data-side="${key}" data-zone="deck">덱 <b>${side.main.length}</b></button>
+      <button class="zone-btn" data-side="${key}" data-zone="broadcastDeck">방송 덱 <b>${side.broadcasts.length}</b></button>
       <button class="zone-btn" data-side="${key}" data-zone="rest">휴식 존 <b>${side.rest.length}</b></button>
     </div>`;
 }
@@ -105,55 +100,128 @@ function showCard(id) {
   showTab(false);
 }
 
-function drawTurn() {
-  byId("round").textContent = String(turn).padStart(2, "0");
-  byId("owner").textContent = myTurn ? "내 턴" : "상대 턴";
+function render() {
+  const myAction = match.actor === "player";
+  byId("round").textContent = String(match.turn).padStart(2, "0");
+  byId("owner").textContent = match.phase === "finished" ? "대전 종료" : myAction ? "내 턴" : "상대 턴";
+  byId("battle-source").textContent = match.phase === "setup" ? "방송 설치" : "본게임";
   const end = byId("end");
-  end.textContent = myTurn ? "턴 종료" : "상대 턴";
-  end.disabled = !myTurn;
-  byId("turn-control").dataset.turn = myTurn ? "player" : "enemy";
-  byId("history").replaceChildren(...messages.map((message) => {
+  end.textContent = match.phase === "finished" ? "대전 종료" : !myAction ? "상대 턴" :
+    match.phase === "setup" ? "방송 설치" : match.usedAction ? "행동 종료" : "패스";
+  end.disabled = !myAction || match.phase !== "main";
+  byId("turn-control").dataset.turn = match.phase === "finished" ? "" : match.actor;
+  byId("history").replaceChildren(...match.log.map((message) => {
     const item = document.createElement("li");
     item.textContent = message;
     return item;
   }));
+  byId("match-note").textContent = target?.hint ?? match.log[0];
+  drawSide("enemy");
+  drawSide("player");
+  const player = match.players.player;
+  byId("player-idol").innerHTML = `<small>내 아이돌</small><strong>${player.idol.name}</strong>`;
+  byId("hand").innerHTML = player.hand.map((card, index) => cardButton(card.id, false, `data-hand-index="${index}"`)).join("");
+  byId("hand-count").textContent = player.hand.length + "장";
+}
+
+function waitForOpponent() {
+  clearTimeout(opponentTimer);
+  if (match.actor !== "enemy" || match.phase === "finished") return;
+  opponentTimer = setTimeout(() => {
+    if (match.phase === "setup") {
+      const slot = match.players.enemy.slots.find((slot) => match.canInstall("enemy", slot));
+      if (slot) match.install("enemy", slot, 0);
+    } else {
+      match.finishAction("enemy");
+    }
+    render();
+    waitForOpponent();
+  }, 700);
 }
 
 function reset() {
-  selection = hand[0];
-  myTurn = true;
-  turn = initialTurn;
-  messages = [...initialLog];
-  drawSide("enemy");
-  drawSide("player");
-  const idol = sides.player.idol;
-  byId("player-idol").innerHTML = `<small>내 아이돌</small><strong>${cards.get(idol).name}</strong>`;
-  byId("hand").innerHTML = hand.map((id) => cardButton(id)).join("");
+  match = new BroadcastMatch(playerDeck, enemyDeck);
+  selection = match.players.player.idol.id;
+  target = null;
+  setupSlot = null;
+  render();
   byId("hand").scrollLeft = 0;
-  byId("hand-count").textContent = hand.length + "장";
-  drawTurn();
   showCard(selection);
+  waitForOpponent();
 }
 
 function openZone(key, zone) {
-  const side = sides[key];
+  const side = match.players[key];
   const labels = { deck: "덱", broadcastDeck: "방송 덱", rest: "휴식 존" };
-  const count = zone === "rest" ? side.rest.length : side[zone];
-  byId("zone-title").textContent = `${side.label} · ${labels[zone]} · ${count}장`;
+  const count = { deck: side.main.length, broadcastDeck: side.broadcasts.length, rest: side.rest.length }[zone];
+  byId("zone-title").textContent = `${key === "player" ? "나" : "상대"} · ${labels[zone]} · ${count}장`;
   byId("zone-cards").innerHTML = zone === "rest"
-    ? side.rest.map((id) => cardButton(id)).join("")
+    ? side.rest.map((card) => cardButton(card.id)).join("") || "<p>휴식 중인 카드가 없습니다.</p>"
     : '<img class="card" src="../assets/Card_Backside.webp" alt="카드 뒷면"><p>남은 카드 수를 표시합니다.</p>';
   byId("zone").showModal();
 }
 
+function openSetup(slot) {
+  setupSlot = slot;
+  byId("zone-title").textContent = "설치할 방송 카드";
+  byId("zone-cards").innerHTML = match.players.player.broadcasts.map((card, index) =>
+    `<button class="quiet" data-install-index="${index}">${card.name}</button>`
+  ).join("");
+  byId("zone").showModal();
+}
+
+function selectBattleCard(button) {
+  const { card, handIndex, slotSide, x, y } = button.dataset;
+  target = null;
+  if (handIndex !== undefined && match.phase === "main" && match.actor === "player" && !match.usedAction &&
+      cards.get(card).kind === "Character") {
+    const index = Number(handIndex);
+    const empty = match.players.player.slots.find((slot) => slot.broadcast && !slot.guest);
+    const error = match.appearError("player", index, empty);
+    target = error ? { hint: error } : { type: "appear", index, hint: "앞면 출연할 내 방송 슬롯을 선택하세요." };
+  } else if (slotSide) {
+    const slot = match.slot(slotSide, Number(x), Number(y));
+    if (slot.guest?.side === "player" && match.phase === "main" && match.actor === "player" && !match.usedAction) {
+      const canMove = Object.entries(match.players).some(([key, side]) =>
+        side.slots.some((to) => match.canMove("player", slotSide, slot, key, to)));
+      target = canMove ? { type: "move", side: slotSide, slot, hint: "이동할 방송 슬롯을 선택하세요." }
+        : { hint: "현재 이동할 수 있는 방송 슬롯이 없습니다." };
+    }
+  }
+  selection = card;
+  render();
+  showCard(card);
+}
+
 document.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-card], [data-zone]");
+  const button = event.target.closest("[data-card], [data-zone], [data-action], [data-install-index]");
   if (!button) return;
-  if (button.dataset.card) {
+  const { card, side, zone, action, x, y, installIndex } = button.dataset;
+  if (installIndex !== undefined) {
+    if (match.install("player", setupSlot, Number(installIndex))) {
+      byId("zone").close();
+      setupSlot = null;
+      render();
+      waitForOpponent();
+    }
+  } else if (action) {
+    const slot = match.slot(side, Number(x), Number(y));
+    if (action === "setup") {
+      openSetup(slot);
+    } else {
+      if (!target) return;
+      const changed = action === "appear" ? match.appear("player", target.index, slot)
+        : match.move("player", target.side, target.slot, side, slot);
+      if (changed) {
+        target = null;
+        render();
+      }
+    }
+  } else if (card) {
     if (byId("zone").open) byId("zone").close();
-    showCard(button.dataset.card);
+    selectBattleCard(button);
   } else {
-    openZone(button.dataset.side, button.dataset.zone);
+    openZone(side, zone);
   }
 });
 byId("detail-tab").addEventListener("click", () => showTab(false));
@@ -161,14 +229,12 @@ byId("log-tab").addEventListener("click", () => showTab(true));
 byId("close-zone").addEventListener("click", () => byId("zone").close());
 byId("reset").addEventListener("click", reset);
 byId("end").addEventListener("click", () => {
-  if (!myTurn) return;
-  myTurn = false;
-  turn += 1;
-  const message = "상대 턴이 시작되었습니다.";
-  messages.unshift(message);
-  byId("announce").textContent = message;
-  drawTurn();
+  if (!match.finishAction("player")) return;
+  target = null;
+  render();
+  waitForOpponent();
 });
+
 const handRegion = byId("hand");
 let drag = null;
 let suppressHandClick = false;
