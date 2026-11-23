@@ -4,7 +4,7 @@
 .battle-nav a:hover,.battle-nav a[aria-current]{background:#332954}
 .title-page{background:#0a111e;color:#eff8ff}
 .title-stage{
-  display:grid;place-items:center;max-width:none;min-height:100svh;padding:32px 18px;
+  display:grid;grid-template-columns:minmax(0,1fr);place-items:center;max-width:none;min-height:100svh;padding:32px 18px;
   background:radial-gradient(ellipse at 34% 34%,#18364a 0%,transparent 47%),
              radial-gradient(ellipse at 67% 65%,#202943 0%,transparent 47%),#0a111e;
 }
