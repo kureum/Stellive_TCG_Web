@@ -27,8 +27,6 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
 .slot-info{display:grid;justify-items:start;gap:6px;min-width:0}
 .slot-info .broadcast{max-width:100%}
 .player-idol{display:flex;align-items:center;gap:12px;min-width:0;padding:6px 16px;background:#161d38;border-top:1px solid #41496d}
-.player-idol .card{flex:0 0 30px}
-.player-idol small{margin-bottom:3px}
 .player-idol strong{display:block;font-size:1rem;overflow-wrap:keep-all}
 @media(max-width:580px){
   #battle{grid-template-rows:38px auto auto auto auto}
@@ -46,4 +44,24 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
   .player{padding-top:0}
   .player .lanes{grid-row:1}
   .player .identity,.player .zones{grid-row:2}
+}
+
+#battle{grid-template-areas:"turn" "enemy" "player" "idol" "hand";grid-template-columns:minmax(0,1fr)}
+.turn{grid-area:turn}
+.enemy{grid-area:enemy}
+.player{grid-area:player}
+.player-idol{grid-area:idol}
+.hand-band{grid-area:hand;grid-template-columns:72px minmax(0,1fr)}
+#end{grid-row:2/4;grid-column:1;z-index:1;align-self:center;justify-self:end;margin-right:18px;padding-inline:8px;font-size:.86rem}
+.card.rotated img{transform:rotate(180deg)}
+.hand{justify-content:safe center;overflow-x:auto;overscroll-behavior-x:contain;user-select:none}
+.hand .card img{pointer-events:none}
+.hand.dragging,.hand.dragging .card{cursor:grabbing}
+@media(max-width:1150px){#end{margin-right:10px}}
+@media(min-width:581px){.side{grid-template-columns:minmax(80px,13%) minmax(0,1fr) minmax(96px,11%)}}
+@media(max-width:580px){
+  #battle{grid-template-areas:"turn" "enemy" "player" "action" "idol" "hand";grid-template-rows:38px auto auto auto auto auto}
+  #end{grid-area:action;margin:0 8px 8px}
+  .player .identity .card{flex-basis:36px}
+  .hand-band{grid-template-columns:minmax(0,1fr)}
 }

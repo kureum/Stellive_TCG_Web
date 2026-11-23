@@ -27,9 +27,9 @@ let myTurn = true;
 let turn = 4;
 let messages = [...initialLog];
 
-function cardButton(id) {
+function cardButton(id, rotated = false) {
   const card = cards.get(id);
-  return `<button class="card" data-card="${id}" aria-label="${card.name} 상세" aria-pressed="${id === selection}"><img src="${art(id)}" alt=""></button>`;
+  return `<button class="card${rotated ? " rotated" : ""}" data-card="${id}" aria-label="${card.name} 상세" aria-pressed="${id === selection}"><img src="${art(id)}" alt=""></button>`;
 }
 
 function drawSide(key) {
@@ -47,11 +47,11 @@ function drawSide(key) {
     const broadcast = side.broadcasts[x - 1];
     const id = side.field[x - 1];
     const card = cards.get(id);
-    const character = card ? cardButton(id) : '<span class="empty-mark" aria-hidden="true">◇</span>';
+    const character = card ? cardButton(id, enemy) : '<span class="empty-mark" aria-hidden="true">◇</span>';
     const status = card ? `<span class="stats">체력 ${card.hpMax} · 텐션 ${card.tension}</span>` : '<small>빈 출연 자리</small>';
     return `<div class="slot occupied ${id ? "" : "empty"}" ${coordinate}>${character}<div class="slot-info"><button class="broadcast" data-card="${broadcast}" aria-pressed="${broadcast === selection}">${cards.get(broadcast).name}</button>${status}</div></div>`;
   }));
-  const idol = enemy ? `<b>${cards.get(side.idol).name}</b>${cardButton(side.idol)}` : "";
+  const idol = (enemy ? `<b>${cards.get(side.idol).name}</b>` : "") + cardButton(side.idol, enemy);
   byId(key).innerHTML = `<div class="identity"><small>${side.label}${enemy ? " · 손패 4장" : ""}</small>${idol}<div class="viewers">시청자<strong>${format(side.viewers)}</strong></div></div>
     <div class="lanes" aria-label="${side.label} 방송 슬롯">${slots.join("")}</div>
     <div class="zones">
@@ -105,8 +105,9 @@ function reset() {
   drawSide("enemy");
   drawSide("player");
   const idol = sides.player.idol;
-  byId("player-idol").innerHTML = `${cardButton(idol)}<div><small>내 아이돌</small><strong>${cards.get(idol).name}</strong></div>`;
-  byId("hand").innerHTML = hand.map(cardButton).join("");
+  byId("player-idol").innerHTML = `<small>내 아이돌</small><strong>${cards.get(idol).name}</strong>`;
+  byId("hand").innerHTML = hand.map((id) => cardButton(id)).join("");
+  byId("hand").scrollLeft = 0;
   byId("hand-count").textContent = hand.length + "장";
   drawTurn();
   showCard(selection);
@@ -118,7 +119,7 @@ function openZone(key, zone) {
   const count = zone === "rest" ? side.rest.length : side[zone];
   byId("zone-title").textContent = `${side.label} · ${labels[zone]} · ${count}장`;
   byId("zone-cards").innerHTML = zone === "rest"
-    ? side.rest.map(cardButton).join("")
+    ? side.rest.map((id) => cardButton(id)).join("")
     : '<img class="card" src="assets/Card_Backside.webp" alt="카드 뒷면"><p>남은 카드 수를 표시합니다.</p>';
   byId("zone").showModal();
 }
@@ -145,4 +146,45 @@ byId("end").addEventListener("click", () => {
   byId("announce").textContent = message;
   drawTurn();
 });
+const handRegion = byId("hand");
+let drag = null;
+let suppressHandClick = false;
+
+handRegion.addEventListener("pointerdown", (event) => {
+  if (event.pointerType !== "mouse" || event.button !== 0) return;
+  suppressHandClick = false;
+  if (handRegion.scrollWidth <= handRegion.clientWidth) return;
+  drag = { id: event.pointerId, x: event.clientX, scroll: handRegion.scrollLeft, active: false };
+});
+handRegion.addEventListener("pointermove", (event) => {
+  if (drag?.id !== event.pointerId) return;
+  const distance = event.clientX - drag.x;
+  if (!drag.active && Math.abs(distance) < 5) return;
+  if (!drag.active) {
+    drag.active = true;
+    suppressHandClick = true;
+    handRegion.setPointerCapture(event.pointerId);
+    handRegion.classList.add("dragging");
+  }
+  handRegion.scrollLeft = drag.scroll - distance;
+});
+function finishHandDrag(event) {
+  if (drag?.id !== event.pointerId) return;
+  drag = null;
+  handRegion.classList.remove("dragging");
+}
+handRegion.addEventListener("pointerup", finishHandDrag);
+handRegion.addEventListener("pointercancel", finishHandDrag);
+handRegion.addEventListener("lostpointercapture", finishHandDrag);
+handRegion.addEventListener("pointerleave", (event) => {
+  if (!drag?.active) finishHandDrag(event);
+});
+handRegion.addEventListener("dragstart", (event) => event.preventDefault());
+handRegion.addEventListener("click", (event) => {
+  if (suppressHandClick && event.detail > 0) {
+    event.stopPropagation();
+    suppressHandClick = false;
+  }
+}, true);
+
 reset();
