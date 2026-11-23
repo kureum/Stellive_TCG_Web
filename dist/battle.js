@@ -104,7 +104,7 @@ function showCard(id) {
     ["방송 한도", card.maxBroadcastSlots],
   ].filter(([, value]) => Number.isFinite(value));
   const effects = [...(card.effects ?? []), ...(card.active ?? []), ...(card.passive ?? [])];
-  byId("detail").innerHTML = `<img src="${art(id)}" alt="${card.name} 카드"><small class="kind">${kind[card.kind]} · ${card.rarity} ${(card.charm ?? []).join(" / ")}</small><h1>${card.name}</h1><dl>${stats.map(([name, value]) => `<div><dt>${name}</dt><dd>${format(value)}</dd></div>`).join("")}</dl><p class="tags">${(card.hashtags ?? []).join(" ")}</p><div class="effects">${effects.map(({description}) => `<p>${description}</p>`).join("")}</div>`;
+  byId("detail").innerHTML = `<img src="${art(id)}" alt="${card.name} 카드"><small class="kind">${kind[card.kind]} · ${card.rarity} ${(card.charm ?? []).join(" / ")}</small><h1>${card.name}</h1><dl>${stats.map(([name, value]) => `<div><dt>${name}</dt><dd>${format(value)}</dd></div>`).join("")}</dl><p class="tags">${(card.hashtags ?? []).join(" ")}</p><div class="effects">${effects.map((effect) => `<p>${formatEffectText(effect)}</p>`).join("")}</div>`;
   document.querySelectorAll("[data-card]").forEach((button) => {
     button.setAttribute("aria-pressed", button.dataset.card === id);
   });

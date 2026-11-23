@@ -64,7 +64,7 @@ function drawSelection() {
     ["체력", card.hpMax], ["합방 텐션", card.tension],
     ["방송 한도", card.maxBroadcastSlots], ["시청자 보정", card.viewersModifier],
   ].filter(([, value]) => Number.isFinite(value));
-  byId("inspection").innerHTML = `${art(card)}<h3>${card.name}</h3><p class="meta">${[kindNames[card.kind], card.rarity, ...(card.charm ?? [])].join(" · ")}</p>${stats.length ? `<p>${stats.map(([name, value]) => name + " " + value.toLocaleString("ko-KR")).join(" · ")}</p>` : ""}${effects.map((effect) => `<p>${effect.description}</p>`).join("")}`;
+  byId("inspection").innerHTML = `${art(card)}<h3>${card.name}</h3><p class="meta">${[kindNames[card.kind], card.rarity, ...(card.charm ?? [])].join(" · ")}</p>${stats.length ? `<p>${stats.map(([name, value]) => name + " " + value.toLocaleString("ko-KR")).join(" · ")}</p>` : ""}${effects.map((effect) => `<p>${formatEffectText(effect)}</p>`).join("")}`;
   const error = addError(card);
   byId("add").disabled = Boolean(error);
   byId("add-reason").textContent = error;
