@@ -4,11 +4,12 @@
 .battle-nav a:hover,.battle-nav a[aria-current]{background:#332954}
 .title-page{background:#0a111e;color:#eff8ff}
 .title-stage{
-  display:grid;grid-template-columns:minmax(0,1fr);place-items:center;max-width:none;min-height:100svh;padding:32px 18px;
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr auto 1fr;place-items:center;max-width:none;min-height:100svh;padding:32px 18px;
   background:radial-gradient(ellipse at 34% 34%,#18364a 0%,transparent 47%),
              radial-gradient(ellipse at 67% 65%,#202943 0%,transparent 47%),#0a111e;
 }
-.title-content{width:min(100%,580px);text-align:center}
+.title-content{grid-row:2;width:min(100%,580px);text-align:center}
+.title-notice{grid-row:3;align-self:end;max-width:640px;padding-top:18px;color:#a7b9ce;font-size:.78rem;line-height:1.55;text-align:center;overflow-wrap:break-word}
 .title-heading{margin-bottom:clamp(24px,5vh,48px)}
 .title-heading h1{margin:0;font:500 clamp(2.25rem,6vw,4.5rem)/1.06 Georgia,serif;letter-spacing:-.045em}
 .title-heading p{margin:10px 0 0;color:#b8cde0;font-size:.94rem;letter-spacing:.12em}
