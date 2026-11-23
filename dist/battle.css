@@ -69,6 +69,11 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
   #battle{--field-columns:minmax(80px,13%) minmax(0,1fr) minmax(96px,11%);--field-inset:18px;--field-gap:14px}
   .side,.turn-action{display:grid;grid-template-columns:var(--field-columns);padding-inline:var(--field-inset);column-gap:var(--field-gap)}
   .turn-control{grid-column:3}
+  @supports (width:1cqh){
+    .player .identity{display:grid;grid-template-rows:auto minmax(0,1fr) auto;align-self:stretch}
+    .idol-card-space{display:grid;align-items:center;justify-items:start;container-type:size;padding:6px 4px}
+    .idol-card-space .card{width:min(100cqw,calc(100cqh * 427 / 620));aspect-ratio:427 / 620}
+  }
 }
 @media(min-width:581px) and (max-width:1150px){
   #battle{--field-inset:10px;--field-gap:7px}
@@ -78,6 +83,7 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
   #battle{--mobile-zone-width:140px}
   .zones{inline-size:var(--mobile-zone-width);justify-content:center}
   .turn-action{grid-area:action;justify-self:end;inline-size:var(--mobile-zone-width);margin-inline-end:8px}
+  .idol-card-space{display:contents}
   .player .identity .card{flex-basis:36px}
   .hand-band{grid-template-columns:minmax(0,1fr)}
 }

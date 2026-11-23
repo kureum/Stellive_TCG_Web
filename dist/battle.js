@@ -51,7 +51,9 @@ function drawSide(key) {
     const status = card ? `<span class="stats">체력 ${card.hpMax} · 텐션 ${card.tension}</span>` : '<small>빈 출연 자리</small>';
     return `<div class="slot occupied ${id ? "" : "empty"}" ${coordinate}>${character}<div class="slot-info"><button class="broadcast" data-card="${broadcast}" aria-pressed="${broadcast === selection}">${cards.get(broadcast).name}</button>${status}</div></div>`;
   }));
-  const idol = (enemy ? `<b>${cards.get(side.idol).name}</b>` : "") + cardButton(side.idol, enemy);
+  const idol = enemy
+    ? `<b>${cards.get(side.idol).name}</b>${cardButton(side.idol, true)}`
+    : `<div class="idol-card-space">${cardButton(side.idol)}</div>`;
   byId(key).innerHTML = `<div class="identity"><small>${side.label}${enemy ? " · 손패 4장" : ""}</small>${idol}<div class="viewers">시청자<strong>${format(side.viewers)}</strong></div></div>
     <div class="lanes" aria-label="${side.label} 방송 슬롯">${slots.join("")}</div>
     <div class="zones">
