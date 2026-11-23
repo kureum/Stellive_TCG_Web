@@ -34,15 +34,26 @@ function cardButton(id) {
 
 function drawSide(key) {
   const side = sides[key];
-  const lanes = side.broadcasts.map((broadcast, index) => {
-    const id = side.field[index];
+  // Unity uses each owner's perspective. The front rows meet at y=2,
+  // with opposite x coordinates across the center line.
+  const enemy = key === "enemy";
+  const columns = enemy ? [3, 2, 1] : [1, 2, 3];
+  const rows = enemy ? [1, 2] : [2, 1];
+  const slots = rows.flatMap((y) => columns.map((x) => {
+    const coordinate = `data-x="${x}" data-y="${y}"`;
+    if (y === 1) {
+      return `<div class="slot empty" ${coordinate}><span class="empty-mark" aria-hidden="true">◇</span><small>빈 방송 자리</small></div>`;
+    }
+    const broadcast = side.broadcasts[x - 1];
+    const id = side.field[x - 1];
     const card = cards.get(id);
-    const character = card ? cardButton(id) + `<span class="stats">체력 ${card.hpMax} · 텐션 ${card.tension}</span>` : '<span class="empty-mark" aria-hidden="true">◇</span><small>빈 출연 자리</small>';
-    return `<div class="slot ${id ? "" : "empty"}">${character}<button class="broadcast" data-card="${broadcast}" aria-pressed="${broadcast === selection}">${cards.get(broadcast).name}</button></div>`;
-  });
-  lanes.push(...Array.from({ length: 3 }, () => '<div class="slot empty"><span class="empty-mark" aria-hidden="true">◇</span><small>빈 방송 자리</small></div>'));
-  byId(key).innerHTML = `<div class="identity"><small>${side.label}${key === "enemy" ? " · 손패 4장" : ""}</small><b>${cards.get(side.idol).name}</b>${cardButton(side.idol)}<div class="viewers">시청자<strong>${format(side.viewers)}</strong></div></div>
-    <div class="lanes" aria-label="${side.label} 방송 슬롯">${lanes.join("")}</div>
+    const character = card ? cardButton(id) : '<span class="empty-mark" aria-hidden="true">◇</span>';
+    const status = card ? `<span class="stats">체력 ${card.hpMax} · 텐션 ${card.tension}</span>` : '<small>빈 출연 자리</small>';
+    return `<div class="slot occupied ${id ? "" : "empty"}" ${coordinate}>${character}<div class="slot-info"><button class="broadcast" data-card="${broadcast}" aria-pressed="${broadcast === selection}">${cards.get(broadcast).name}</button>${status}</div></div>`;
+  }));
+  const idol = enemy ? `<b>${cards.get(side.idol).name}</b>${cardButton(side.idol)}` : "";
+  byId(key).innerHTML = `<div class="identity"><small>${side.label}${enemy ? " · 손패 4장" : ""}</small>${idol}<div class="viewers">시청자<strong>${format(side.viewers)}</strong></div></div>
+    <div class="lanes" aria-label="${side.label} 방송 슬롯">${slots.join("")}</div>
     <div class="zones">
       <button class="zone-btn" data-side="${key}" data-zone="deck">덱 <b>${side.deck}</b></button>
       <button class="zone-btn" data-side="${key}" data-zone="broadcastDeck">방송 덱 <b>${side.broadcastDeck}</b></button>
@@ -93,6 +104,8 @@ function reset() {
   messages = [...initialLog];
   drawSide("enemy");
   drawSide("player");
+  const idol = sides.player.idol;
+  byId("player-idol").innerHTML = `${cardButton(idol)}<div><small>내 아이돌</small><strong>${cards.get(idol).name}</strong></div>`;
   byId("hand").innerHTML = hand.map(cardButton).join("");
   byId("hand-count").textContent = hand.length + "장";
   drawTurn();

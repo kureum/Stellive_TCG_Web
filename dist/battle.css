@@ -12,3 +12,38 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
 .slot:has(.broadcast):not(.empty){border-bottom-color:var(--accent)}
 .broadcast[aria-pressed=true]{border-color:#dccbff;background:#4b4772}
 @media(max-width:580px){.identity .card{display:block;flex:0 0 29px}.identity small{font-size:.68rem}.identity b{font-size:.75rem}}
+
+/* The two halves share column tracks and meet along the front rows. */
+#battle{grid-template-rows:42px minmax(0,1fr) minmax(0,1fr) auto auto}
+.side{padding-block:0}
+.enemy{padding-top:12px}
+.player{padding-bottom:12px}
+.lanes{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));align-self:stretch;gap:6px}
+.enemy .lanes{padding-bottom:3px}
+.player .lanes{border-top:2px solid #a58ce3a0;padding-top:3px}
+.slot{min-height:clamp(78px,12vh,113px);padding:5px}
+.slot.occupied{grid-template-columns:minmax(0,auto) minmax(0,1fr);justify-content:center;align-content:center;gap:8px}
+.slot .card{width:clamp(42px,6.8vh,67px)}
+.slot-info{display:grid;justify-items:start;gap:6px;min-width:0}
+.slot-info .broadcast{max-width:100%}
+.player-idol{display:flex;align-items:center;gap:12px;min-width:0;padding:6px 16px;background:#161d38;border-top:1px solid #41496d}
+.player-idol .card{flex:0 0 30px}
+.player-idol small{margin-bottom:3px}
+.player-idol strong{display:block;font-size:1rem;overflow-wrap:keep-all}
+@media(max-width:580px){
+  #battle{grid-template-rows:38px auto auto auto auto}
+  .side{padding-inline:8px}
+  .enemy{padding-bottom:0}
+  .player{padding-top:6px}
+  .slot{min-height:82px}
+  .slot .card{width:32px}
+  .slot.occupied{gap:4px}
+  .slot-info .stats{white-space:normal;font-size:.64rem}
+  .player-idol{padding-inline:8px}
+}
+@media(max-width:1150px){.slot-info .stats{white-space:normal}}
+@media(max-width:580px){
+  .player{padding-top:0}
+  .player .lanes{grid-row:1}
+  .player .identity,.player .zones{grid-row:2}
+}
