@@ -6,7 +6,7 @@
 <main>
 <section id="battle" aria-label="방송 플랫폼">
   <div class="turn"><span>TURN <b id="round">04</b></span><strong id="owner">내 턴</strong><span id="battle-source">메인 게임</span></div>
-  <p class="match-note" id="match-note" role="status"></p>
+  <p class="match-note" id="match-note" role="status" tabindex="-1"></p>
   <div id="enemy" class="side enemy"></div>
   <div id="player" class="side player"></div>
   <div class="turn-action">
@@ -18,6 +18,13 @@
   </div>
   <div id="player-idol" class="player-idol"></div>
   <div class="hand-band"><div class="hand-heading"><strong>내 손패</strong><small id="hand-count"></small></div><div id="hand" class="hand" role="region" aria-label="내 손패 카드" tabindex="0"></div></div>
+</section>
+<section class="broadcast-setup" id="broadcast-setup" aria-labelledby="broadcast-setup-title" hidden>
+  <header class="broadcast-setup-header">
+    <div><h2 id="broadcast-setup-title">설치할 방송 카드</h2><small id="broadcast-setup-slot"></small></div>
+    <button class="quiet" id="cancel-setup">취소</button>
+  </header>
+  <ul class="broadcast-choices" id="broadcast-choices" aria-label="설치 가능한 방송 카드"></ul>
 </section>
 <aside class="sidebar" aria-label="카드 정보 및 대전 기록">
   <div class="tabs" role="group" aria-label="사이드 패널"><button id="detail-tab" aria-pressed="true">카드 상세</button><button id="log-tab" aria-pressed="false">대전 기록</button></div>

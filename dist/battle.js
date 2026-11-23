@@ -143,7 +143,7 @@ function reset() {
   match = new BroadcastMatch(playerDeck, enemyDeck);
   selection = match.players.player.idol.id;
   target = null;
-  setupSlot = null;
+  closeSetup();
   render();
   byId("hand").scrollLeft = 0;
   showCard(selection);
@@ -162,12 +162,47 @@ function openZone(key, zone) {
 }
 
 function openSetup(slot) {
+  if (!match.canInstall("player", slot)) return;
   setupSlot = slot;
-  byId("zone-title").textContent = "설치할 방송 카드";
-  byId("zone-cards").innerHTML = match.players.player.broadcasts.map((card, index) =>
-    `<button class="quiet" data-install-index="${index}">${card.name}</button>`
-  ).join("");
-  byId("zone").showModal();
+  const broadcasts = new Map();
+  for (const card of match.players.player.broadcasts) {
+    if (!broadcasts.has(card.id)) broadcasts.set(card.id, card);
+  }
+  byId("broadcast-setup-slot").textContent = `내 방송 슬롯 (${slot.x}, ${slot.y})`;
+  const list = byId("broadcast-choices");
+  list.innerHTML = [...broadcasts.values()].map((card) => `
+    <li class="broadcast-choice">
+      <div class="broadcast-choice-label">
+        <button class="broadcast-choice-name" data-broadcast-preview="${card.id}" aria-pressed="${card.id === selection}">${card.name}</button>
+        <button class="primary broadcast-install" data-install-card="${card.id}" aria-label="${card.name} 설치">설치</button>
+      </div>
+      <button class="card broadcast-choice-art" data-broadcast-preview="${card.id}" aria-label="${card.name} 상세" aria-pressed="${card.id === selection}">
+        <img src="${art(card.id)}" alt="">
+        ${availableArt.has(card.id) ? "" : '<small class="broadcast-art-missing">이미지 미등록</small>'}
+      </button>
+    </li>`).join("");
+  list.scrollTop = 0;
+  byId("battle").hidden = true;
+  byId("broadcast-setup").hidden = false;
+  showTab(false);
+  byId("cancel-setup").focus();
+}
+
+function closeSetup(restoreFocus = false) {
+  const slot = setupSlot;
+  setupSlot = null;
+  byId("broadcast-setup").hidden = true;
+  byId("battle").hidden = false;
+  if (restoreFocus && slot) {
+    byId("player").querySelector(`[data-action="setup"][data-x="${slot.x}"][data-y="${slot.y}"]`)?.focus();
+  }
+}
+
+function previewBroadcast(id) {
+  showCard(id);
+  byId("broadcast-choices").querySelectorAll("[data-broadcast-preview]").forEach((button) => {
+    button.setAttribute("aria-pressed", button.dataset.broadcastPreview === id);
+  });
 }
 
 function selectBattleCard(button) {
@@ -194,14 +229,17 @@ function selectBattleCard(button) {
 }
 
 document.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-card], [data-zone], [data-action], [data-install-index]");
+  const button = event.target.closest("[data-card], [data-zone], [data-action], [data-install-card], [data-broadcast-preview]");
   if (!button) return;
-  const { card, side, zone, action, x, y, installIndex } = button.dataset;
-  if (installIndex !== undefined) {
-    if (match.install("player", setupSlot, Number(installIndex))) {
-      byId("zone").close();
-      setupSlot = null;
+  const { card, side, zone, action, x, y, installCard, broadcastPreview } = button.dataset;
+  if (broadcastPreview) {
+    previewBroadcast(broadcastPreview);
+  } else if (installCard) {
+    const index = match.players.player.broadcasts.findIndex((card) => card.id === installCard);
+    if (setupSlot && match.install("player", setupSlot, index)) {
+      closeSetup();
       render();
+      byId("match-note").focus();
       waitForOpponent();
     }
   } else if (action) {
@@ -226,6 +264,10 @@ document.addEventListener("click", (event) => {
 });
 byId("detail-tab").addEventListener("click", () => showTab(false));
 byId("log-tab").addEventListener("click", () => showTab(true));
+byId("cancel-setup").addEventListener("click", () => closeSetup(true));
+byId("broadcast-setup").addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeSetup(true);
+});
 byId("close-zone").addEventListener("click", () => byId("zone").close());
 byId("reset").addEventListener("click", reset);
 byId("end").addEventListener("click", () => {
