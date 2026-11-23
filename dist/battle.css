@@ -70,7 +70,8 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
   .side,.turn-action{display:grid;grid-template-columns:var(--field-columns);padding-inline:var(--field-inset);column-gap:var(--field-gap)}
   .turn-control{grid-column:3}
   @supports (width:1cqh){
-    .player .identity{display:grid;grid-template-rows:auto minmax(0,1fr) auto;align-self:stretch}
+    .identity{display:grid;grid-template-rows:auto minmax(0,1fr) auto;align-self:stretch}
+    .enemy .identity{grid-template-rows:auto auto minmax(0,1fr) auto}
     .idol-card-space{display:grid;align-items:center;justify-items:start;container-type:size;padding:6px 4px}
     .idol-card-space .card{width:min(100cqw,calc(100cqh * 427 / 620));aspect-ratio:427 / 620}
   }
