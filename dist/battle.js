@@ -29,6 +29,7 @@ let selection;
 let target;
 let setupSlot;
 let detailSource;
+const displayedViewers = new Map();
 
 function buttonForSlot(action, side, slot, label) {
   return `<button class="slot-action" data-action="${action}" data-side="${side}" data-x="${slot.x}" data-y="${slot.y}">${label}</button>`;
@@ -60,8 +61,29 @@ function cardButton(id, rotated = false, attributes = "", faceDown = false) {
   return `<button class="card${rotated ? " rotated" : ""}" data-card="${id}" aria-label="${card.name} 상세" aria-pressed="${id === selection}" ${attributes}><img src="${image}" alt=""></button>`;
 }
 
+function viewerDigits(previous, current) {
+  const next = format(current);
+  if (previous === undefined || previous === current) return next;
+  const old = format(previous);
+  const direction = current > previous ? "up" : "down";
+  const length = Math.max(old.length, next.length);
+  const before = old.padStart(length);
+  const after = next.padStart(length);
+  const digits = [...after].map((digit, index) => {
+    const prior = before[index];
+    if (digit === prior) return digit.trim();
+    const leaving = digit === " ";
+    const comma = prior === "," || digit === ",";
+    const types = `viewer-reel viewer-${direction}${leaving ? " viewer-leaving" : ""}${comma ? " viewer-separator" : ""}`;
+    return `<span class="${types}"><span class="viewer-old">${prior}</span><span class="viewer-new">${digit}</span></span>`;
+  }).join("");
+  return `<span class="sr-only">${next}</span><span aria-hidden="true">${digits}</span>`;
+}
+
 function drawSide(key) {
   const side = match.players[key];
+  const viewers = viewerDigits(displayedViewers.get(key), side.viewers);
+  displayedViewers.set(key, side.viewers);
   const enemy = key === "enemy";
   const label = enemy ? "상대" : "나";
   const columns = enemy ? [3, 2, 1] : [1, 2, 3];
@@ -108,7 +130,7 @@ function drawSide(key) {
   }));
   const idolName = enemy ? `<b>${side.idol.name}</b>` : "";
   const idol = `${idolName}<div class="idol-card-space">${cardButton(side.idol.id, enemy, enemy ? "" : 'data-idol="player"')}</div>`;
-  byId(key).innerHTML = `<div class="identity"><small>${label}${enemy ? " · 손패 " + side.hand.length + "장" : ""}</small>${idol}<div class="viewers">시청자<strong>${format(side.viewers)}</strong></div></div>
+  byId(key).innerHTML = `<div class="identity"><small>${label}${enemy ? " · 손패 " + side.hand.length + "장" : ""}</small>${idol}<div class="viewers">시청자<strong>${viewers}</strong></div></div>
     <div class="lanes" aria-label="${label} 방송 슬롯">${slots.join("")}</div>
     <div class="zones">
       <button class="zone-btn" data-side="${key}" data-zone="deck">덱 <b>${side.main.length}</b></button>
@@ -225,6 +247,7 @@ function waitForOpponent() {
 function reset() {
   if (byId("collab-window").open) byId("collab-window").close();
   match = new BroadcastMatch(playerDeck, enemyDeck);
+  displayedViewers.clear();
   selection = match.players.player.idol.id;
   detailSource = null;
   target = null;
@@ -392,7 +415,10 @@ document.addEventListener("click", (event) => {
       showCard(selection);
     }
   } else if (button.dataset.postCollab !== undefined) {
-    if (match.useCollabContent("player", Number(button.dataset.postCollab))) drawCollabFollowup();
+    if (match.useCollabContent("player", Number(button.dataset.postCollab))) {
+      render();
+      drawCollabFollowup();
+    }
   } else if (broadcastPreview) {
     previewBroadcast(broadcastPreview);
   } else if (installCard) {

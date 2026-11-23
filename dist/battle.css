@@ -136,3 +136,18 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
 @media(prefers-reduced-motion:reduce){.collab-card img,.collab-impact{animation:none}.collab-defeated img{opacity:.35}}
 
 .card.card-moving{z-index:6;pointer-events:none}
+
+.viewer-reel{--reel-shift:100%;display:inline-block;position:relative;vertical-align:bottom;inline-size:1ch;block-size:1.2em;line-height:1.2;overflow:hidden;text-align:center}
+.viewer-down{--reel-shift:-100%}
+.viewer-separator{inline-size:.45ch}
+.viewer-reel>span{position:absolute;inset:0;animation-duration:480ms;animation-timing-function:cubic-bezier(.25,.65,.28,1);animation-fill-mode:both}
+.viewer-old{animation-name:viewer-roll-out}
+.viewer-new{animation-name:viewer-roll-in}
+.viewer-leaving{animation:viewer-collapse 480ms ease-in forwards}
+@keyframes viewer-roll-out{to{translate:0 calc(-1 * var(--reel-shift))}}
+@keyframes viewer-roll-in{from{translate:0 var(--reel-shift)}to{translate:0 0}}
+@keyframes viewer-collapse{to{inline-size:0}}
+@media(prefers-reduced-motion:reduce){
+  .viewer-old,.viewer-leaving{display:none}
+  .viewer-new{animation:none}
+}
