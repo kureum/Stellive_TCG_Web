@@ -35,6 +35,12 @@ function buttonForSlot(action, side, slot, label) {
   return `<button class="slot-action" data-action="${action}" data-side="${side}" data-x="${slot.x}" data-y="${slot.y}">${label}</button>`;
 }
 
+function statValue(value, original) {
+  if (value === original) return String(value);
+  const direction = value > original ? "raised" : "lowered";
+  return `<span class="stat-${direction}">${value}</span>`;
+}
+
 function slotCharacter(side, slot) {
   return byId(side).querySelector(`[data-slot-side="${side}"][data-x="${slot.x}"][data-y="${slot.y}"]`);
 }
@@ -105,7 +111,7 @@ function drawSide(key) {
     }
     let status = "<small>빈 출연 자리</small>";
     if (guest) status = guest.faceDown ? "<small>뒷면 출연</small>"
-      : `<span class="stats">체력 ${match.hp(slot)} · 텐션 ${match.tension(slot)}</span>`;
+      : `<span class="stats">체력 ${statValue(match.hp(slot), guest.card.hpMax)} · 텐션 ${statValue(match.tension(slot), guest.card.tension)}</span>`;
     if (target?.type === "appear" && key === "player") {
       const options = [];
       if (!match.appearError("player", target.index, slot)) options.push(buttonForSlot("appear", key, slot, "앞면 출연"));
@@ -147,7 +153,7 @@ function showTab(isLog) {
 }
 
 function detailAction(card, source) {
-  if (!source) return "";
+  if (!source || (source.slot && source.slot.guest?.side !== "player")) return "";
   const { index, slot, idol } = source;
   if (index !== undefined && (card.kind !== "Content" || match.players.player.hand[index] !== card)) return "";
   const action = index !== undefined ? "카드 사용" : "효과 사용";
@@ -177,15 +183,16 @@ function showCard(id, source = null, openTab = true) {
   selection = id;
   detailSource = source;
   const card = cards.get(id);
+  const slot = source?.slot?.guest?.card === card && !source.slot.guest.faceDown ? source.slot : null;
   const stats = [
-    ["코스트", card.appearCost ?? card.activeCost ?? card.cost],
-    ["체력", card.hpMax],
-    ["합방 텐션", card.tension],
+    ["코스트", card.appearCost ?? card.activeCost ?? card.cost, undefined],
+    ["체력", slot ? match.hp(slot) : card.hpMax, card.hpMax],
+    ["합방 텐션", slot ? match.tension(slot) : card.tension, card.tension],
     ["시청자 보정", card.viewersModifier],
     ["방송 한도", card.maxBroadcastSlots],
   ].filter(([, value]) => Number.isFinite(value));
   const effects = [...(card.effects ?? []), ...(card.active ?? []), ...(card.passive ?? [])];
-  byId("detail").innerHTML = `<img src="${art(id)}" alt="${card.name} 카드"><small class="kind">${kind[card.kind]} · ${card.rarity} ${(card.charm ?? []).join(" / ")}</small><h1>${card.name}</h1><dl>${stats.map(([name, value]) => `<div><dt>${name}</dt><dd>${format(value)}</dd></div>`).join("")}</dl><p class="tags">${(card.hashtags ?? []).join(" ")}</p><div class="effects">${effects.map((effect) => `<p>${formatEffectText(effect)}</p>`).join("")}</div>${detailAction(card, source)}`;
+  byId("detail").innerHTML = `<img src="${art(id)}" alt="${card.name} 카드"><small class="kind">${kind[card.kind]} · ${card.rarity} ${(card.charm ?? []).join(" / ")}</small><h1>${card.name}</h1><dl>${stats.map(([name, value, original]) => `<div><dt>${name}</dt><dd>${original === undefined ? format(value) : statValue(value, original)}</dd></div>`).join("")}</dl><p class="tags">${(card.hashtags ?? []).join(" ")}</p><div class="effects">${effects.map((effect) => `<p>${formatEffectText(effect)}</p>`).join("")}</div>${detailAction(card, source)}`;
   document.querySelectorAll("[data-card]").forEach((button) => {
     button.setAttribute("aria-pressed", button.dataset.card === id);
   });
@@ -200,7 +207,7 @@ function render() {
   const end = byId("end");
   end.textContent = match.phase === "finished" ? "대전 종료" : !myAction ? "상대 턴" :
     match.phase === "setup" ? "방송 설치" : match.usedAction ? "행동 종료" : "패스";
-  end.disabled = !myAction || match.phase !== "main" || Boolean(match.afterCollab);
+  end.disabled = !myAction || match.phase !== "main" || Boolean(match.afterCollab || match.contentChoice);
   byId("turn-control").dataset.turn = match.phase === "finished" ? "" : match.actor;
   byId("history").replaceChildren(...match.log.map((message) => {
     const item = document.createElement("li");
@@ -246,6 +253,9 @@ function waitForOpponent() {
 
 function reset() {
   if (byId("collab-window").open) byId("collab-window").close();
+  if (byId("zone").open) byId("zone").close();
+  byId("close-zone").hidden = false;
+  byId("close-zone").textContent = "닫기";
   match = new BroadcastMatch(playerDeck, enemyDeck);
   displayedViewers.clear();
   selection = match.players.player.idol.id;
@@ -343,7 +353,7 @@ function selectBattleCard(button) {
   selection = card;
   render();
   const source = handIndex !== undefined ? { index: Number(handIndex) }
-    : idol ? { idol: true } : sourceSlot?.guest?.side === "player" ? { slot: sourceSlot }
+    : idol ? { idol: true } : sourceSlot?.guest ? { slot: sourceSlot }
       : platformOwner === "player" ? { passive: true } : null;
   showCard(card, source);
 }
@@ -370,6 +380,35 @@ function useDetail() {
   render();
 }
 
+function updateContentChoice() {
+  const choice = match.contentChoice;
+  byId("close-zone").hidden = choice?.kind === "discard";
+  byId("close-zone").textContent = choice?.kind === "return" ? "선택 완료" : "닫기";
+  if (!choice) {
+    byId("zone").close();
+    return;
+  }
+  byId("zone-title").textContent = choice.kind === "discard"
+    ? `버릴 카드 선택 · ${choice.remaining}장 남음`
+    : `덱으로 되돌릴 카드 선택 · 최대 ${choice.remaining}장`;
+  byId("zone-cards").innerHTML = match.contentCandidates("player").map((card, index) => `
+    <button class="effect-choice-card quiet" data-content-choice="${index}">
+      <img src="${art(card.id)}" alt=""><span>${card.name}</span>
+    </button>`).join("");
+  byId("zone").querySelector("[data-content-choice]")?.focus();
+}
+
+function dismissZone(event) {
+  event?.preventDefault();
+  if (match.contentChoice?.kind === "discard") return;
+  if (match.finishContentChoice("player")) {
+    render();
+    updateContentChoice();
+  } else {
+    byId("zone").close();
+  }
+}
+
 function drawCollabFollowup() {
   const available = match.players.player.hand.map((_, index) => {
     const use = match.collabContent("player", index);
@@ -384,7 +423,7 @@ function openCollab(result) {
   render();
   byId("collab-stage").innerHTML = result.cards.map((card, index) =>
     `<figure class="collab-card ${index === 0 ? "collab-guest" : "collab-host"}${result.counter ? " collab-counter" : ""}${result.defeated[index] ? " collab-defeated" : ""}">
-      <img src="${art(card.id)}" alt=""><figcaption><strong>${card.name}</strong><small>텐션 ${result.tension[index]} · 체력 ${result.before[index]} → ${result.after[index]}</small>${result.defeated[index] ? "<small>휴식 존으로 이동</small>" : ""}</figcaption>
+      <img src="${art(card.id)}" alt=""><figcaption><strong>${card.name}</strong><small>텐션 ${statValue(result.tension[index], card.tension)} · 체력 ${statValue(result.before[index], card.hpMax)} → ${statValue(result.after[index], card.hpMax)}</small>${result.defeated[index] ? "<small>휴식 존으로 이동</small>" : ""}</figcaption>
     </figure>`).join('<span class="collab-impact" aria-hidden="true">✦</span>');
   drawCollabFollowup();
   byId("collab-window").showModal();
@@ -402,17 +441,22 @@ function finishCollab() {
 }
 
 document.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-card], [data-zone], [data-action], [data-install-card], [data-broadcast-preview], [data-use-detail], [data-confirm-content], [data-post-collab]");
+  const button = event.target.closest("[data-card], [data-zone], [data-action], [data-install-card], [data-broadcast-preview], [data-use-detail], [data-confirm-content], [data-post-collab], [data-content-choice]");
   if (!button) return;
   const { card, side, zone, action, x, y, installCard, broadcastPreview } = button.dataset;
   if (button.dataset.useDetail !== undefined) {
     useDetail();
   } else if (button.dataset.confirmContent !== undefined) {
     if (match.useContent("player", Number(button.dataset.confirmContent))) {
-      byId("zone").close();
       target = null;
       render();
       showCard(selection);
+      updateContentChoice();
+    }
+  } else if (button.dataset.contentChoice !== undefined) {
+    if (match.chooseContentCard("player", Number(button.dataset.contentChoice))) {
+      render();
+      updateContentChoice();
     }
   } else if (button.dataset.postCollab !== undefined) {
     if (match.useCollabContent("player", Number(button.dataset.postCollab))) {
@@ -473,7 +517,8 @@ byId("cancel-setup").addEventListener("click", () => closeSetup(true));
 byId("broadcast-setup").addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeSetup(true);
 });
-byId("close-zone").addEventListener("click", () => byId("zone").close());
+byId("close-zone").addEventListener("click", dismissZone);
+byId("zone").addEventListener("cancel", dismissZone);
 byId("close-collab").addEventListener("click", finishCollab);
 byId("collab-window").addEventListener("cancel", (event) => {
   event.preventDefault();

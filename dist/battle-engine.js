@@ -12,6 +12,7 @@ class BroadcastMatch {
     this.usedAction = false;
     this.winner = null;
     this.afterCollab = null;
+    this.contentChoice = null;
     this.tiebreak = false;
     this.log = ["양쪽이 시작 손패를 5장씩 뽑았습니다. 방송 카드를 설치하세요."];
   }
@@ -171,7 +172,7 @@ class BroadcastMatch {
 
   allSlots() { return Object.values(this.players).flatMap((player) => player.slots); }
   actionReady(side) {
-    return this.phase === "main" && this.actor === side && !this.usedAction && !this.afterCollab;
+    return this.phase === "main" && this.actor === side && !this.usedAction && !this.afterCollab && !this.contentChoice;
   }
   tagged(card, tag) { return Boolean(tag && card.hashtags?.includes(tag)); }
   lasting(location, guest) {
@@ -329,6 +330,10 @@ class BroadcastMatch {
     if (ref === "content.removeAllLastingContentsOnBoard") {
       return this.allSlots().some((slot) => slot.content) ? "" : "설치된 지속형 콘텐츠가 없습니다.";
     }
+    if (ref === "content.drawThenDiscard") return "";
+    if (ref === "content.returnUpToNFromRestToDeck") {
+      return player.rest.length ? "" : "휴식 존에 덱으로 되돌릴 카드가 없습니다.";
+    }
     return "이 콘텐츠 효과는 웹 이식 중입니다.";
   }
 
@@ -337,16 +342,29 @@ class BroadcastMatch {
     const player = this.players[side];
     const [card] = player.hand.splice(index, 1);
     player.viewers -= card.cost;
+    const ref = card.effects[0].ref;
+    const previousRestCount = player.rest.length;
     if (card.contentType === "Lasting") {
       slot.content = { card, side };
     } else {
       player.rest.push(card);
-      if (card.effects[0].ref === "content.redrawIfBehindAndUniverseOnly") {
+      if (ref === "content.redrawIfBehindAndUniverseOnly") {
         const count = player.hand.length;
         player.main.push(...player.hand.splice(0));
         this.shuffle(player.main);
         player.hand.push(...player.main.splice(0, count));
-      } else {
+      } else if (ref === "content.drawThenDiscard") {
+        const { draw, discard } = card.effects[0].params;
+        const drawn = player.main.splice(0, draw);
+        player.hand.push(...drawn);
+        const remaining = Math.min(discard, player.hand.length);
+        if (remaining) this.contentChoice = { side, kind: "discard", remaining };
+        this.log.unshift(`‘${card.name}’ · ${drawn.length}장 드로우.`);
+      } else if (ref === "content.returnUpToNFromRestToDeck") {
+        const remaining = Math.min(card.effects[0].params.max, previousRestCount);
+        this.contentChoice = { side, kind: "return", remaining, eligible: previousRestCount };
+        if (previousRestCount === 1) this.chooseContentCard(side, 0);
+      } else if (ref === "content.removeAllLastingContentsOnBoard") {
         for (const installed of this.allSlots()) {
           if (!installed.content) continue;
           this.players[installed.content.side].rest.push(installed.content.card);
@@ -356,6 +374,40 @@ class BroadcastMatch {
     }
     this.usedAction = true;
     this.log.unshift(`‘${card.name}’ ${card.contentType === "Lasting" ? "설치" : "사용"}.`);
+    return true;
+  }
+
+  contentCandidates(side) {
+    const choice = this.contentChoice;
+    if (!choice || choice.side !== side) return [];
+    const player = this.players[side];
+    return choice.kind === "discard" ? player.hand : player.rest.slice(0, choice.eligible);
+  }
+
+  chooseContentCard(side, index) {
+    const choice = this.contentChoice;
+    if (!choice || choice.side !== side || !Number.isInteger(index) || !this.contentCandidates(side)[index]) return false;
+    const player = this.players[side];
+    if (choice.kind === "discard") {
+      const [card] = player.hand.splice(index, 1);
+      player.rest.push(card);
+      this.log.unshift(`‘${card.name}’ 손패에서 휴식 존으로 이동.`);
+    } else {
+      const [card] = player.rest.splice(index, 1);
+      player.main.push(card);
+      this.shuffle(player.main);
+      choice.eligible--;
+      this.log.unshift(`‘${card.name}’ 휴식 존에서 덱으로 복귀.`);
+    }
+    choice.remaining--;
+    if (choice.remaining === 0 || !this.contentCandidates(side).length) this.contentChoice = null;
+    else if (choice.kind === "return" && choice.eligible === 1) this.chooseContentCard(side, 0);
+    return true;
+  }
+
+  finishContentChoice(side) {
+    if (this.contentChoice?.side !== side || this.contentChoice.kind !== "return") return false;
+    this.contentChoice = null;
     return true;
   }
 
@@ -430,7 +482,7 @@ class BroadcastMatch {
   }
 
   finishAction(side) {
-    if (this.phase !== "main" || this.actor !== side || this.afterCollab) return false;
+    if (this.phase !== "main" || this.actor !== side || this.afterCollab || this.contentChoice) return false;
     this.passes = this.usedAction ? 0 : this.passes + 1;
     this.log.unshift(`${this.name(side)} ${this.usedAction ? "행동 종료" : "패스"}`);
     this.usedAction = false;
