@@ -1,30 +1,10 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="스텔라이브 TCG 대전 화면 검수용 시안"><title>Dreamers’ Stage · 대전</title><link rel="stylesheet" href="battle.css"><script defer src="cards.js"></script><script defer src="battle.js"></script></head>
-<body>
-<header class="top"><div class="brand"><span class="star" aria-hidden="true">✦</span><div><strong>DREAMERS’ STAGE</strong><small>스텔라이브 TCG</small></div></div><div class="mode"><a href="deck/" style="color:inherit">덱 편집</a></div><button id="reset" class="quiet">시안 초기화</button></header>
-<main>
-<section id="battle" aria-label="대전 전장">
-  <div class="turn"><span>TURN <b id="round">04</b></span><strong id="owner">내 턴</strong><span>메인 게임</span></div>
-  <div id="enemy" class="side enemy"></div>
-  <div id="player" class="side player"></div>
-  <div class="turn-action">
-    <div class="turn-control" id="turn-control">
-      <span class="turn-arrow turn-arrow-up" aria-hidden="true"></span>
-      <button class="primary" id="end">턴 종료</button>
-      <span class="turn-arrow turn-arrow-down" aria-hidden="true"></span>
-    </div>
-  </div>
-  <div id="player-idol" class="player-idol"></div>
-  <div class="hand-band"><div class="hand-heading"><strong>내 손패</strong><small id="hand-count"></small></div><div id="hand" class="hand" role="region" aria-label="내 손패 카드" tabindex="0"></div></div>
-</section>
-<aside class="sidebar" aria-label="카드 정보 및 대전 기록">
-  <div class="tabs" role="group" aria-label="사이드 패널"><button id="detail-tab" aria-pressed="true">카드 상세</button><button id="log-tab" aria-pressed="false">대전 기록</button></div>
-  <div id="detail" class="detail" aria-live="polite"></div>
-  <div id="log" class="detail" hidden><ol id="history"></ol></div>
-</aside>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dreamers’ Stage · 스텔라이브 TCG</title><link rel="stylesheet" href="battle.css"><link rel="stylesheet" href="scenes.css"></head>
+<body class="scene-page">
+<header class="top"><div class="brand"><span class="star" aria-hidden="true">✦</span><div><strong>DREAMERS’ STAGE</strong><small>스텔라이브 TCG</small></div></div></header>
+<main class="title-stage">
+  <div class="title-content"><h1 class="sr-only">Dreamers’ Stage</h1><img class="title-art" src="assets/TitleImage.webp" alt="">
+  <nav class="title-menu" aria-label="메인 메뉴"><a class="scene-link feature" href="lobby/"><strong>대전 로비</strong><span>프리셋을 선택하고 대전 준비</span></a><a class="scene-link" href="deck/"><strong>덱 편집</strong><span>카드 검색 및 프리셋 구성</span></a></nav></div>
 </main>
-<dialog id="zone"><header><h2 id="zone-title"></h2><button class="quiet" id="close-zone">닫기</button></header><div id="zone-cards"></div></dialog>
-<div id="announce" class="sr-only" role="status"></div>
-</body>
-</html>
+</body></html>

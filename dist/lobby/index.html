@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>대전 로비 · Dreamers’ Stage</title><link rel="stylesheet" href="../battle.css"><link rel="stylesheet" href="../scenes.css"><script defer src="../cards.js"></script><script defer src="../assets-index.js"></script><script defer src="../deck-rules.js"></script><script defer src="lobby.js"></script></head>
+<body class="scene-page">
+<header class="top"><div class="brand"><span class="star" aria-hidden="true">✦</span><div><strong>DREAMERS’ STAGE</strong><small>스텔라이브 TCG</small></div></div><nav class="battle-nav" aria-label="화면 이동"><a href="../">메인</a><a href="./" aria-current="page">대전 로비</a><a href="../deck/">덱 편집</a></nav></header>
+<main class="lobby">
+  <header class="lobby-heading"><h1>대전 로비</h1><p>대전에 가져갈 프리셋을 선택하세요.</p></header>
+  <section class="scene-panel" aria-labelledby="presets-title"><header><h2 id="presets-title">덱 선택</h2><a href="../deck/">덱 편집</a></header><div class="lobby-presets" id="presets" role="group" aria-label="덱 선택"></div></section>
+  <section class="scene-panel lobby-match" aria-labelledby="mode-title"><header><h2 id="mode-title">대전 준비</h2></header><div class="match-options"><div id="deck-summary" class="deck-summary" aria-live="polite"></div><a id="start" class="primary start" href="../battle/">테스트 대전 시작</a><div class="online"><h3>온라인 대전</h3><p>웹 시안에서는 테스트 대전 화면을 확인할 수 있습니다.</p><div><button class="quiet" disabled>방 만들기</button><button class="quiet" disabled>방 코드 입력</button></div></div></div></section>
+</main>
+</body></html>

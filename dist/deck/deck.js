@@ -4,39 +4,22 @@ const byId = (id) => document.getElementById(id);
 const allCards = [...catalog.idols, ...catalog.broadcasts, ...catalog.characters, ...catalog.contents];
 const cards = new Map(allCards.map((card) => [card.id, card]));
 const kindNames = { Idol: "아이돌", Broadcast: "방송", Character: "캐릭터", Content: "콘텐츠" };
-const limits = { Idol: 1, Broadcast: 9, Main: 40 };
-const groupNames = { Idol: "아이돌", Broadcast: "방송 덱", Main: "메인 덱" };
-const storageKey = "stellive.deck-presets.v1";
+const { limits, names: groupNames, key: storageKey, groupOf, compatible } = deckRules;
 const sample = [
   "IDOL-STL04", "BRST-STL001", "BRST-STL004", "BRST-STL008", "BRST-STL001",
   "CHTR-STR001", "CHTR-STR001", "CHTR-STR003", "CHTR-STR004", "CHTR-PST001",
   "CNTS-STR002", "CNTS-STR003", "CNTS-STR005", "CNTS-STR006",
 ];
-let saved;
-try {
-  const stored = JSON.parse(localStorage.getItem(storageKey));
-  saved = Array.from({ length: 5 }, (_, index) =>
-    Array.isArray(stored?.[index]) ? stored[index].filter((id) => cards.has(id)) : index === 0 ? sample : []
-  );
-} catch {
-  saved = [sample, [], [], [], []];
-}
+let saved = deckRules.readPresets(cards).map((list, index) => list ?? (index === 0 ? sample : []));
 const drafts = saved.map((list) => [...list]);
 let preset = 0;
 let selected = "IDOL-STL04";
 let kindFilter = "";
 
 const deck = () => drafts[preset];
-const groupOf = (card) => card.kind === "Character" || card.kind === "Content" ? "Main" : card.kind;
 const countGroup = (group) => deck().filter((id) => groupOf(cards.get(id)) === group).length;
 const countCard = (id) => deck().filter((entry) => entry === id).length;
 const idol = () => cards.get(deck().find((id) => cards.get(id).kind === "Idol"));
-
-function compatible(card, currentIdol) {
-  return !!currentIdol?.charm?.length && (card.charm ?? []).some(
-    (charm) => charm === "Free" || currentIdol.charm.includes(charm)
-  );
-}
 
 function addError(card) {
   const group = groupOf(card);
@@ -49,17 +32,7 @@ function addError(card) {
 }
 
 function validation() {
-  for (const [group, limit] of Object.entries(limits)) {
-    const count = countGroup(group);
-    if (count !== limit) return `${groupNames[group]} ${count}/${limit}장 · 미완성 덱`;
-  }
-  for (const id of new Set(deck())) {
-    const card = cards.get(id);
-    if (countCard(id) > 3 || (card.kind !== "Idol" && !compatible(card, idol()))) {
-      return `${card.name}의 수량 또는 속성을 확인하세요.`;
-    }
-  }
-  return "대전에 사용할 수 있는 덱입니다.";
+  return deckRules.inspect(deck(), cards).error || "대전에 사용할 수 있는 덱입니다.";
 }
 
 function art(card) {

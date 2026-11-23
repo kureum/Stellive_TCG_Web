@@ -1,0 +1,24 @@
+.scene-page .top{position:relative;z-index:1}
+.battle-nav{display:flex;gap:6px}
+.battle-nav a{padding:6px 9px;border-radius:6px;color:var(--text);font-size:.87rem;text-decoration:none}
+.battle-nav a:hover,.battle-nav a[aria-current]{background:#332954}
+.title-stage{display:grid;place-items:center;max-width:none;padding:clamp(22px,5vw,74px);background:radial-gradient(ellipse at 50% 25%,#393058,#141126 55%,#0b0d1b 90%)}
+.title-content{width:min(760px,100%)}
+.title-art{display:block;width:100%;max-height:53vh;object-fit:cover;border-radius:14px;border:1px solid #b8a4f380;box-shadow:0 0 46px #9e68ed46}
+.title-menu{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:15px}
+.scene-link{display:grid;gap:4px;padding:14px 16px;border-radius:9px;color:var(--text);text-decoration:none;background:#25213b;border:1px solid #665985}
+.scene-link.feature{background:#b6a2f3;color:#1a1230;border-color:#d7c6ff}
+.scene-link:hover{border-color:#eee4ff;filter:brightness(1.12)}
+.scene-link span{font-size:.85rem}
+.lobby{max-width:1160px;grid-template-columns:minmax(0,1fr) minmax(265px,35%);align-items:start;align-content:start;padding:28px 18px;gap:14px}
+.lobby-heading{grid-column:1/-1}.lobby-heading h1{margin:0;font-size:1.85rem}.lobby-heading p{color:var(--muted);margin:6px 0 10px}
+.scene-panel{background:#14182c;border:1px solid #383957;border-radius:12px;overflow:hidden}
+.scene-panel header{display:flex;justify-content:space-between;align-items:center;padding:14px;background:#202039;border-bottom:1px solid var(--line)}
+.scene-panel h2{font-size:1rem;margin:0}.scene-panel header a{color:#d9c7ff;font-size:.85rem}
+.lobby-presets{display:grid;gap:7px;padding:12px}
+.preset-row{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:10px;text-align:left;border:1px solid #3b4161;background:#1c2239;border-radius:8px;padding:7px 9px;width:100%;min-height:65px}
+.preset-row:hover,.preset-row[aria-pressed=true]{border-color:#bda9ff;background:#342953}.preset-row strong,.preset-row small{display:block}.preset-row small{margin-top:4px}
+.preset-row img{width:38px;border-radius:4px}.preset-slot{color:#bfa7fc;text-align:center}.preset-count{color:#c1b8e6;font-size:.78rem}
+.match-options{padding:14px}.deck-summary{margin-bottom:13px}.deck-summary p,.online p{color:var(--muted);font-size:.87rem;line-height:1.45;margin:6px 0 10px}.start{display:block;text-align:center;text-decoration:none}.start[aria-disabled=true]{opacity:.55}
+.online{border-top:1px solid var(--line);margin-top:18px;padding-top:13px}.online h3{font-size:.92rem;margin:0}.online button:disabled{opacity:.55;cursor:default}
+@media(max-width:640px){.lobby{grid-template-columns:1fr;padding:14px 10px}.scene-page .top{padding-inline:8px}.scene-page .brand strong{font-size:.71rem}.battle-nav{gap:0}.battle-nav a{padding:5px;font-size:.74rem}.title-stage{min-height:0}.title-menu{grid-template-columns:1fr}}

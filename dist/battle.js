@@ -7,7 +7,7 @@ const cards = new Map(
     .flat().map((card) => [card.id, card])
 );
 const kind = { Idol: "아이돌", Broadcast: "방송", Character: "캐릭터", Content: "콘텐츠" };
-const art = (id) => "assets/" + id + ".webp";
+const art = (id) => "../assets/" + (availableArt.has(id) ? id : "Card_Backside") + ".webp";
 const sides = {
   enemy: {
     label: "상대", idol: "IDOL-STL10", viewers: 18000, deck: 21, broadcastDeck: 3,
@@ -20,11 +20,29 @@ const sides = {
     field: ["CHTR-STR001", null, "CHTR-STR004"],
   },
 };
-const hand = ["CHTR-STR003", "CNTS-STR002", "CHTR-PST004", "CNTS-STR005", "CHTR-STR002"];
-const initialLog = ["내 턴이 시작되었습니다.", "상대 전장에 메이드 린이 출연했습니다."];
+let hand = ["CHTR-STR003", "CNTS-STR002", "CHTR-PST004", "CNTS-STR005", "CHTR-STR002"];
+let initialLog = ["내 턴이 시작되었습니다.", "상대 전장에 메이드 린이 출연했습니다."];
+const preset = Number(new URLSearchParams(location.search).get("preset"));
+const savedIds = Number.isInteger(preset) && preset >= 1 && preset <= 5
+  ? deckRules.readPresets(cards)[preset - 1]
+  : null;
+const savedDeck = savedIds && deckRules.inspect(savedIds, cards);
+const usingPreset = Boolean(savedDeck && !savedDeck.error);
+if (usingPreset) {
+  const { Idol: [idol], Broadcast: broadcasts, Main: main } = savedDeck.groups;
+  Object.assign(sides.player, {
+    idol: idol.id, deck: main.length - 5, broadcastDeck: broadcasts.length - 3,
+    rest: [], broadcasts: broadcasts.slice(0, 3).map((card) => card.id),
+    field: [null, null, null], viewers: idol.baseViewersPerPrep,
+  });
+  hand = main.slice(0, 5).map((card) => card.id);
+  initialLog = [`프리셋 ${preset}으로 검수용 전장을 열었습니다.`];
+  byId("battle-source").textContent = `프리셋 ${preset} · 시안`;
+}
 let selection = hand[0];
 let myTurn = true;
-let turn = 4;
+const initialTurn = usingPreset ? 1 : 4;
+let turn = initialTurn;
 let messages = [...initialLog];
 
 function cardButton(id, rotated = false) {
@@ -104,7 +122,7 @@ function drawTurn() {
 function reset() {
   selection = hand[0];
   myTurn = true;
-  turn = 4;
+  turn = initialTurn;
   messages = [...initialLog];
   drawSide("enemy");
   drawSide("player");
@@ -124,7 +142,7 @@ function openZone(key, zone) {
   byId("zone-title").textContent = `${side.label} · ${labels[zone]} · ${count}장`;
   byId("zone-cards").innerHTML = zone === "rest"
     ? side.rest.map((id) => cardButton(id)).join("")
-    : '<img class="card" src="assets/Card_Backside.webp" alt="카드 뒷면"><p>남은 카드 수를 표시합니다.</p>';
+    : '<img class="card" src="../assets/Card_Backside.webp" alt="카드 뒷면"><p>남은 카드 수를 표시합니다.</p>';
   byId("zone").showModal();
 }
 
