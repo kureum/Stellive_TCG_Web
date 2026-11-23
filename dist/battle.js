@@ -1,0 +1,135 @@
+"use strict";
+
+const byId = (id) => document.getElementById(id);
+const format = (value) => value.toLocaleString("ko-KR");
+const cards = new Map(
+  [catalog.idols, catalog.broadcasts, catalog.characters, catalog.contents]
+    .flat().map((card) => [card.id, card])
+);
+const kind = { Idol: "아이돌", Broadcast: "방송", Character: "캐릭터", Content: "콘텐츠" };
+const art = (id) => "assets/" + id + ".webp";
+const sides = {
+  enemy: {
+    label: "상대", idol: "IDOL-STL10", viewers: 18000, deck: 21, broadcastDeck: 3,
+    rest: ["CNTS-STR016"], broadcasts: ["BRST-STL003", "BRST-STL010", "BRST-STL001"],
+    field: ["CHTR-STR005", "CHTR-STR009", null],
+  },
+  player: {
+    label: "나", idol: "IDOL-STL04", viewers: 24500, deck: 20, broadcastDeck: 3,
+    rest: ["CNTS-STR001", "CHTR-PST001"], broadcasts: ["BRST-STL004", "BRST-STL008", "BRST-STL001"],
+    field: ["CHTR-STR001", null, "CHTR-STR004"],
+  },
+};
+const hand = ["CHTR-STR003", "CNTS-STR002", "CHTR-PST004", "CNTS-STR005", "CHTR-STR002"];
+const initialLog = ["내 턴이 시작되었습니다.", "상대 전장에 메이드 린이 출연했습니다."];
+let selection = hand[0];
+let myTurn = true;
+let turn = 4;
+let messages = [...initialLog];
+
+function cardButton(id) {
+  const card = cards.get(id);
+  return `<button class="card" data-card="${id}" aria-label="${card.name} 상세" aria-pressed="${id === selection}"><img src="${art(id)}" alt=""></button>`;
+}
+
+function drawSide(key) {
+  const side = sides[key];
+  const lanes = side.broadcasts.map((broadcast, index) => {
+    const id = side.field[index];
+    const card = cards.get(id);
+    const character = card ? cardButton(id) + `<span class="stats">체력 ${card.hpMax} · 텐션 ${card.tension}</span>` : '<span class="empty-mark" aria-hidden="true">◇</span><small>빈 출연 자리</small>';
+    return `<div class="slot ${id ? "" : "empty"}">${character}<button class="broadcast" data-card="${broadcast}" aria-pressed="${broadcast === selection}">${cards.get(broadcast).name}</button></div>`;
+  });
+  lanes.push(...Array.from({ length: 3 }, () => '<div class="slot empty"><span class="empty-mark" aria-hidden="true">◇</span><small>빈 방송 자리</small></div>'));
+  byId(key).innerHTML = `<div class="identity"><small>${side.label}${key === "enemy" ? " · 손패 4장" : ""}</small><b>${cards.get(side.idol).name}</b>${cardButton(side.idol)}<div class="viewers">시청자<strong>${format(side.viewers)}</strong></div></div>
+    <div class="lanes" aria-label="${side.label} 방송 슬롯">${lanes.join("")}</div>
+    <div class="zones">
+      <button class="zone-btn" data-side="${key}" data-zone="deck">덱 <b>${side.deck}</b></button>
+      <button class="zone-btn" data-side="${key}" data-zone="broadcastDeck">방송 덱 <b>${side.broadcastDeck}</b></button>
+      <button class="zone-btn" data-side="${key}" data-zone="rest">휴식 존 <b>${side.rest.length}</b></button>
+    </div>`;
+}
+
+function showTab(isLog) {
+  byId("detail").hidden = isLog;
+  byId("log").hidden = !isLog;
+  byId("detail-tab").setAttribute("aria-pressed", !isLog);
+  byId("log-tab").setAttribute("aria-pressed", isLog);
+}
+
+function showCard(id) {
+  selection = id;
+  const card = cards.get(id);
+  const stats = [
+    ["코스트", card.appearCost ?? card.activeCost ?? card.cost],
+    ["체력", card.hpMax],
+    ["합방 텐션", card.tension],
+    ["시청자 보정", card.viewersModifier],
+    ["방송 한도", card.maxBroadcastSlots],
+  ].filter(([, value]) => Number.isFinite(value));
+  const effects = [...(card.effects ?? []), ...(card.active ?? []), ...(card.passive ?? [])];
+  byId("detail").innerHTML = `<img src="${art(id)}" alt="${card.name} 카드"><small class="kind">${kind[card.kind]} · ${card.rarity} ${(card.charm ?? []).join(" / ")}</small><h1>${card.name}</h1><dl>${stats.map(([name, value]) => `<div><dt>${name}</dt><dd>${format(value)}</dd></div>`).join("")}</dl><p class="tags">${(card.hashtags ?? []).join(" ")}</p><div class="effects">${effects.map(({description}) => `<p>${description}</p>`).join("")}</div>`;
+  document.querySelectorAll("[data-card]").forEach((button) => {
+    button.setAttribute("aria-pressed", button.dataset.card === id);
+  });
+  showTab(false);
+}
+
+function drawTurn() {
+  byId("round").textContent = String(turn).padStart(2, "0");
+  byId("owner").textContent = myTurn ? "내 턴" : "상대 턴";
+  byId("end").textContent = myTurn ? "턴 종료" : "내 턴 보기";
+  byId("history").replaceChildren(...messages.map((message) => {
+    const item = document.createElement("li");
+    item.textContent = message;
+    return item;
+  }));
+}
+
+function reset() {
+  selection = hand[0];
+  myTurn = true;
+  turn = 4;
+  messages = [...initialLog];
+  drawSide("enemy");
+  drawSide("player");
+  byId("hand").innerHTML = hand.map(cardButton).join("");
+  byId("hand-count").textContent = hand.length + "장";
+  drawTurn();
+  showCard(selection);
+}
+
+function openZone(key, zone) {
+  const side = sides[key];
+  const labels = { deck: "덱", broadcastDeck: "방송 덱", rest: "휴식 존" };
+  const count = zone === "rest" ? side.rest.length : side[zone];
+  byId("zone-title").textContent = `${side.label} · ${labels[zone]} · ${count}장`;
+  byId("zone-cards").innerHTML = zone === "rest"
+    ? side.rest.map(cardButton).join("")
+    : '<img class="card" src="assets/Card_Backside.webp" alt="카드 뒷면"><p>남은 카드 수를 표시합니다.</p>';
+  byId("zone").showModal();
+}
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-card], [data-zone]");
+  if (!button) return;
+  if (button.dataset.card) {
+    if (byId("zone").open) byId("zone").close();
+    showCard(button.dataset.card);
+  } else {
+    openZone(button.dataset.side, button.dataset.zone);
+  }
+});
+byId("detail-tab").addEventListener("click", () => showTab(false));
+byId("log-tab").addEventListener("click", () => showTab(true));
+byId("close-zone").addEventListener("click", () => byId("zone").close());
+byId("reset").addEventListener("click", reset);
+byId("end").addEventListener("click", () => {
+  myTurn = !myTurn;
+  turn += 1;
+  const message = myTurn ? "내 턴이 시작되었습니다." : "상대 턴이 시작되었습니다.";
+  messages.unshift(message);
+  byId("announce").textContent = message;
+  drawTurn();
+});
+reset();
