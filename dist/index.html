@@ -8,7 +8,13 @@
   <div class="turn"><span>TURN <b id="round">04</b></span><strong id="owner">내 턴</strong><span>메인 게임</span></div>
   <div id="enemy" class="side enemy"></div>
   <div id="player" class="side player"></div>
-  <button class="primary" id="end">턴 종료</button>
+  <div class="turn-action">
+    <div class="turn-control" id="turn-control">
+      <span class="turn-arrow turn-arrow-up" aria-hidden="true"></span>
+      <button class="primary" id="end">턴 종료</button>
+      <span class="turn-arrow turn-arrow-down" aria-hidden="true"></span>
+    </div>
+  </div>
   <div id="player-idol" class="player-idol"></div>
   <div class="hand-band"><div class="hand-heading"><strong>내 손패</strong><small id="hand-count"></small></div><div id="hand" class="hand" role="region" aria-label="내 손패 카드" tabindex="0"></div></div>
 </section>

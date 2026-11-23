@@ -89,7 +89,10 @@ function showCard(id) {
 function drawTurn() {
   byId("round").textContent = String(turn).padStart(2, "0");
   byId("owner").textContent = myTurn ? "내 턴" : "상대 턴";
-  byId("end").textContent = myTurn ? "턴 종료" : "내 턴 보기";
+  const end = byId("end");
+  end.textContent = myTurn ? "턴 종료" : "상대 턴";
+  end.disabled = !myTurn;
+  byId("turn-control").dataset.turn = myTurn ? "player" : "enemy";
   byId("history").replaceChildren(...messages.map((message) => {
     const item = document.createElement("li");
     item.textContent = message;
@@ -139,9 +142,10 @@ byId("log-tab").addEventListener("click", () => showTab(true));
 byId("close-zone").addEventListener("click", () => byId("zone").close());
 byId("reset").addEventListener("click", reset);
 byId("end").addEventListener("click", () => {
-  myTurn = !myTurn;
+  if (!myTurn) return;
+  myTurn = false;
   turn += 1;
-  const message = myTurn ? "내 턴이 시작되었습니다." : "상대 턴이 시작되었습니다.";
+  const message = "상대 턴이 시작되었습니다.";
   messages.unshift(message);
   byId("announce").textContent = message;
   drawTurn();
