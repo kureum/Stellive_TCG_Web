@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>덱 편집 · Dreamers’ Stage</title><link rel="stylesheet" href="../battle.css"><link rel="stylesheet" href="deck.css"><script defer src="../assets-index.js"></script><script defer src="../cards.js"></script><script defer src="deck.js"></script></head>
+<body class="deck-page">
+<header class="top"><div class="brand"><span class="star" aria-hidden="true">✦</span><div><strong>DREAMERS’ STAGE</strong><small>스텔라이브 TCG</small></div></div><nav aria-label="화면 이동"><a href="../">대전</a><a href="./" aria-current="page">덱 편집</a></nav></header>
+<main class="deck-workspace">
+  <header class="workspace-heading"><div><h1>덱 편집</h1><p>아이돌을 선택하고 방송 카드와 메인 덱을 구성하세요.</p></div><label class="preset">프리셋 <select id="preset" aria-label="프리셋"><option value="0">프리셋 1</option><option value="1">프리셋 2</option><option value="2">프리셋 3</option><option value="3">프리셋 4</option><option value="4">프리셋 5</option></select></label></header>
+  <section class="deck-panel library" aria-labelledby="library-title">
+    <div class="panel-head"><h2 id="library-title">카드 목록</h2><span id="results"></span></div>
+    <div class="filters"><input id="search" type="search" placeholder="카드 이름 또는 #태그" aria-label="카드 검색"><select id="charm" aria-label="속성 필터"><option value="">모든 속성</option></select></div>
+    <div id="kinds" class="kind-tabs" role="group" aria-label="카드 유형"></div>
+    <div id="card-grid" class="card-grid"></div>
+  </section>
+  <aside class="deck-panel inspection" aria-labelledby="inspection-title"><div class="panel-head"><h2 id="inspection-title">카드 상세</h2></div><div id="inspection" class="inspection-body"></div><div class="inspection-actions"><button class="primary" id="add">덱에 추가</button><p id="add-reason"></p></div></aside>
+  <section class="deck-panel composition" aria-labelledby="composition-title"><div class="panel-head"><h2 id="composition-title">덱 구성</h2><span id="total"></span></div><div id="groups"></div><footer class="save-area"><p id="validation"></p><button class="primary" id="save">프리셋 저장</button><small id="feedback" role="status"></small></footer></section>
+</main>
+</body></html>
