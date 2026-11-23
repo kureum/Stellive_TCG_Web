@@ -107,6 +107,7 @@ function showTab(isLog) {
 function detailAction(card, source) {
   if (!source) return "";
   const { index, slot, idol } = source;
+  if (index !== undefined && (card.kind !== "Content" || match.players.player.hand[index] !== card)) return "";
   const action = index !== undefined ? "카드 사용" : "효과 사용";
   const candidates = match.allSlots();
   let error = "";
@@ -115,12 +116,8 @@ function detailAction(card, source) {
   } else if (!match.actionReady("player")) {
     error = "현재 행동권에서 사용할 수 없습니다.";
   } else if (index !== undefined) {
-    if (match.players.player.hand[index] !== card) return "";
-    if (card.kind === "Content" && !candidates.some((target) => !match.contentError("player", index, target))) {
+    if (!candidates.some((target) => !match.contentError("player", index, target))) {
       error = match.contentError("player", index);
-    } else if (card.kind === "Character" && !candidates.some((target) =>
-      !match.appearError("player", index, target) || !match.appearError("player", index, target, true))) {
-      error = match.appearError("player", index, match.players.player.slots.find((target) => target.broadcast && !target.guest));
     }
   } else if (slot?.guest?.faceDown) {
     error = match.flipError("player", slot);
@@ -313,10 +310,8 @@ function useDetail() {
   if (!source || source.passive || !match.actionReady("player")) return;
   const card = cards.get(selection);
   if (source.index !== undefined) {
-    if (match.players.player.hand[source.index] !== card) return;
-    if (card.kind === "Character") {
-      target = { type: "appear", index: source.index, hint: "내 방송 슬롯에서 출연 방식을 선택하세요." };
-    } else if (card.contentType === "Lasting") {
+    if (card.kind !== "Content" || match.players.player.hand[source.index] !== card) return;
+    if (card.contentType === "Lasting") {
       target = { type: "content", index: source.index, hint: "설치할 내 방송 슬롯을 선택하세요." };
     } else {
       byId("zone-title").textContent = "콘텐츠 사용";
