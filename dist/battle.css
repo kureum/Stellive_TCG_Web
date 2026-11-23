@@ -110,3 +110,27 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
 .broadcast-art-missing{position:absolute;inset:auto 0 0;padding:4px;background:#11172ee6;color:#e1e7fa}
 @media(max-width:850px){.broadcast-choices{max-height:46svh}}
 @media(max-width:580px){.broadcast-choice{--card-w:78px;gap:10px}}
+
+.detail-action{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.detail-action button{width:100%}
+.detail-action button:disabled{opacity:.58;cursor:default}
+.detail-action p{color:var(--muted);font-size:.8rem}
+.collab-window{width:min(640px,92vw);max-width:none}
+.collab-stage{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;padding:25px 0 16px}
+.collab-card{--approach:23px;margin:0;min-width:0;text-align:center}
+.collab-host{--approach:-23px}
+.collab-card img{display:block;width:clamp(78px,24vw,146px);aspect-ratio:427/620;object-fit:contain;margin:auto;border-radius:8px;border:1px solid #9b95ce;box-shadow:0 5px 25px #070912;background:#1d2440;animation:collab-strike .8s ease-in-out both}
+.collab-host:not(.collab-counter) img{animation-name:collab-hit}
+.collab-host.collab-counter img{animation-delay:.38s}
+.collab-defeated img{animation:collab-strike .8s ease-in-out both,collab-exit .45s 1.05s ease-in forwards}
+.collab-host.collab-defeated img{animation-name:collab-hit,collab-exit}
+.collab-card figcaption{display:grid;gap:4px;margin-top:10px;font-size:.86rem}
+.collab-impact{font-size:1.65rem;color:#d9c7ff;animation:collab-flash .8s ease both}
+.collab-followup{border-top:1px solid var(--line);padding-top:10px}
+.collab-followup p{margin:3px 0 8px;color:var(--muted);font-size:.9rem}
+.collab-followup button{margin:3px}
+@keyframes collab-strike{0%,100%{translate:0}45%{translate:var(--approach);filter:brightness(1.35)}}
+@keyframes collab-hit{0%,100%{translate:0}48%{translate:6px;filter:brightness(1.6)}65%{translate:-4px}}
+@keyframes collab-flash{0%,35%,100%{opacity:.25}50%{opacity:1;scale:1.4}}
+@keyframes collab-exit{100%{opacity:.16;scale:.88;filter:grayscale(1);clip-path:polygon(0 0,48% 0,54% 37%,47% 48%,56% 65%,49% 100%,0 100%,0 0,55% 0,100% 0,100% 100%,56% 100%,62% 65%,53% 48%,60% 36%,55% 0)}}
+@media(prefers-reduced-motion:reduce){.collab-card img,.collab-impact{animation:none}.collab-defeated img{opacity:.35}}

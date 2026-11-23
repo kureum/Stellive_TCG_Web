@@ -11,21 +11,26 @@ class BroadcastMatch {
     this.passes = 0;
     this.usedAction = false;
     this.winner = null;
+    this.afterCollab = null;
     this.tiebreak = false;
     this.log = ["양쪽이 시작 손패를 5장씩 뽑았습니다. 방송 카드를 설치하세요."];
   }
 
   createSide(deck) {
     const main = [...deck.Main];
-    for (let index = main.length - 1; index > 0; index--) {
-      const other = Math.floor(this.random() * (index + 1));
-      [main[index], main[other]] = [main[other], main[index]];
-    }
+    this.shuffle(main);
     return {
       idol: deck.Idol[0], main, hand: main.splice(0, 5), broadcasts: [...deck.Broadcast],
       rest: [], viewers: 0, lastFaceDownTurn: 0,
       slots: [1, 2, 3].flatMap((x) => [1, 2].map((y) => ({ x, y, broadcast: null, guest: null }))),
     };
+  }
+
+  shuffle(main) {
+    for (let index = main.length - 1; index > 0; index--) {
+      const other = Math.floor(this.random() * (index + 1));
+      [main[index], main[other]] = [main[other], main[index]];
+    }
   }
 
   opponent(side) { return side === "player" ? "enemy" : "player"; }
@@ -60,7 +65,7 @@ class BroadcastMatch {
     return true;
   }
 
-  effect(card, ref) { return card.effects?.find((effect) => effect.ref === ref)?.params ?? {}; }
+  effect(card, ref) { return card?.effects?.find((effect) => effect.ref === ref)?.params ?? {}; }
 
   appearError(side, index, slot, faceDown = false) {
     const player = this.players[side];
@@ -139,7 +144,7 @@ class BroadcastMatch {
     const guest = from?.guest;
     if (this.phase !== "main" || this.actor !== side || this.usedAction || guest?.side !== side ||
         !this.players[fromSide]?.slots.includes(from) || !this.players[toSide]?.slots.includes(to) ||
-        guest.faceDown || guest.appeared === this.turn || guest.moved === this.turn || guest.lockedUntil >= this.turn ||
+        !this.canStartFrom(side, from) ||
         !to?.broadcast || to.guest) return false;
     if (guest.card.effects?.some((effect) => effect.ref === "character.passive.doubleStepMoveNoJump")) return false;
     return fromSide === toSide ? this.adjacent(from, to) : from.y === 2 && to.y === 2 && from.x + to.x === 4;
@@ -148,8 +153,10 @@ class BroadcastMatch {
   move(side, fromSide, from, toSide, to) {
     if (!this.canMove(side, fromSide, from, toSide, to)) return false;
     const guest = from.guest;
+    const hp = this.rawHp(from);
     from.guest = null;
     to.guest = guest;
+    guest.hp = Math.min(hp, this.rawMaxHp(to));
     guest.moved = this.turn;
     if (this.effect(to.broadcast, "broadcast.always.disableIdolActiveAndLockMoveOnEnter").lockMoveOnEnterUntilNextTurn) {
       guest.lockedUntil = this.turn + 1;
@@ -162,9 +169,241 @@ class BroadcastMatch {
     return true;
   }
 
-  hp(slot) {
-    return Math.max(0, slot.guest.card.hpMax +
+  allSlots() { return Object.values(this.players).flatMap((player) => player.slots); }
+  actionReady(side) {
+    return this.phase === "main" && this.actor === side && !this.usedAction && !this.afterCollab;
+  }
+  tagged(card, tag) { return Boolean(tag && card.hashtags?.includes(tag)); }
+  lasting(location, guest) {
+    const effect = this.effect(location.content?.card, "content.lasting.buffTagTensionAndHp");
+    return this.tagged(guest.card, effect.tag) ? effect : {};
+  }
+  rawMaxHp(slot) {
+    return Math.max(1, slot.guest.card.hpMax +
       (this.effect(slot.broadcast, "broadcast.always.prepViewersAndOccupantHpDelta").hpMaxDelta ?? 0));
+  }
+  rawHp(slot) { return Math.min(this.rawMaxHp(slot), slot.guest.hp ?? this.rawMaxHp(slot)); }
+  hp(slot, location = slot) {
+    const hp = this.rawHp(slot);
+    return hp > 0 ? Math.max(0, hp + (this.lasting(location, slot.guest).hp ?? 0)) : 0;
+  }
+  tension(slot, location = slot) {
+    const { card, side } = slot.guest;
+    let total = card.tension + (slot.guest.tensionDelta ?? 0) + (this.lasting(location, slot.guest).tension ?? 0);
+    const platform = Object.values(this.players).find((player) => player.slots.includes(slot));
+    for (const neighbor of platform.slots) {
+      if (!this.adjacent(slot, neighbor) || !neighbor.guest || neighbor.guest.faceDown || this.rawHp(neighbor) <= 0) continue;
+      const effect = this.effect(neighbor.guest.card, "character.passive.adjacentCollabTensionDeltaForTag");
+      if (this.tagged(card, effect.tag)) total += effect.amount;
+    }
+    const passive = this.players[side].idol.passive?.find((effect) => effect.ref === "idol.passive.collabTensionByCurrentHpForTag");
+    if (this.players[side].slots.includes(location) && this.tagged(card, passive?.params.tag)) total += this.hp(slot, location);
+    return Math.max(0, total);
+  }
+
+  canStartFrom(side, slot) {
+    const guest = slot?.guest;
+    if (!this.actionReady(side) || guest?.side !== side || guest.faceDown ||
+        guest.moved === this.turn || guest.lockedUntil >= this.turn) return false;
+    const passive = this.players[side].idol.passive?.find((effect) => effect.ref === "idol.passive.allowActionOnAppearByTag");
+    return guest.appeared !== this.turn || this.tagged(guest.card, passive?.params.tag);
+  }
+
+  canCollab(side, fromSide, from, toSide, to) {
+    if (!this.canStartFrom(side, from) || !this.players[fromSide]?.slots.includes(from) ||
+        !this.players[toSide]?.slots.includes(to) || !to.broadcast || !to.guest ||
+        to.guest.side === side || (from.guest.attackForbiddenUntil ?? 0) >= this.turn) return false;
+    return fromSide === toSide ? this.adjacent(from, to) : from.y === 2 && to.y === 2 && from.x + to.x === 4;
+  }
+
+  retire(slot) {
+    const { card, side } = slot.guest;
+    const player = this.players[side];
+    player.rest.push(card);
+    slot.guest = null;
+    const gain = this.effect(card, "character.rest.gainViewers").amount ?? 0;
+    const loss = Math.abs(this.effect(card, "character.rest.loseViewers").amount ?? 0);
+    const leave = this.effect(slot.broadcast, "broadcast.always.gainViewersWhenOccupantLeaves").amount ?? 0;
+    player.viewers = Math.max(0, player.viewers + gain - loss + leave);
+  }
+
+  canStayAtZero(slot) {
+    const { card, side } = slot.guest;
+    const passive = this.players[side].idol.passive?.find((effect) => effect.ref === "idol.passive.collabNoKOByTag");
+    return this.tagged(card, passive?.params.tag);
+  }
+
+  collab(side, fromSide, from, toSide, to) {
+    if (!this.canCollab(side, fromSide, from, toSide, to)) return null;
+    const guest = from.guest;
+    const host = to.guest;
+    const hidden = host.faceDown;
+    host.faceDown = false;
+    const result = { side, participants: [guest, host], cards: [guest.card, host.card],
+      before: [this.hp(from, to), this.hp(to)], tension: [this.tension(from, to), this.tension(to)],
+      counter: false, defeated: [false, false] };
+    to.guest.hp = Math.max(0, this.rawHp(to) - result.tension[0] * (hidden ? 2 : 1));
+    result.defeated[1] = this.hp(to) <= 0 && !this.canStayAtZero(to);
+    result.counter = !hidden && !result.defeated[1];
+    if (result.counter) {
+      from.guest.hp = Math.max(0, this.rawHp(from) - result.tension[1]);
+      result.defeated[0] = this.hp(from, to) <= 0 && !this.canStayAtZero(from);
+    }
+    result.after = [this.hp(from, to), this.hp(to)];
+    if (result.defeated[1]) this.retire(to);
+    if (result.defeated[0]) this.retire(from);
+    if (!result.defeated[0]) {
+      guest.moved = this.turn;
+      if (result.defeated[1]) {
+        const hp = this.rawHp(from);
+        from.guest = null;
+        to.guest = guest;
+        guest.hp = Math.min(hp, this.rawMaxHp(to));
+        if (this.effect(to.broadcast, "broadcast.always.disableIdolActiveAndLockMoveOnEnter").lockMoveOnEnterUntilNextTurn) {
+          guest.lockedUntil = this.turn + 1;
+        }
+        this.players[side].viewers += this.effect(from.broadcast, "broadcast.always.gainViewersWhenOccupantLeaves").amount ?? 0;
+      }
+    }
+    this.usedAction = true;
+    this.afterCollab = result;
+    this.log.unshift(`‘${guest.card.name}’ · ‘${host.card.name}’ 합방 종료.`);
+    return result;
+  }
+
+  collabContent(side, index) {
+    const result = this.afterCollab;
+    const player = this.players[side];
+    const card = player.hand[index];
+    if (!result || card?.contentType !== "Collab" || player.viewers < card.cost) return null;
+    const ref = card.effects?.find((effect) => effect.timing === "PostCollab")?.ref;
+    const heal = ref === "content.postCollabHealOwnParticipant";
+    if (!heal && ref !== "content.forbidOpponentAttackUntilNextTurn") return null;
+    const participant = result.participants.find((guest) => (guest.side === side) === heal);
+    const slot = this.allSlots().find((slot) => slot.guest === participant);
+    if (!slot || this.hp(slot) <= 0) return null;
+    if (heal && this.rawHp(slot) >= this.rawMaxHp(slot)) return null;
+    return { card, slot, heal };
+  }
+
+  useCollabContent(side, index) {
+    const use = this.collabContent(side, index);
+    if (!use) return false;
+    const player = this.players[side];
+    player.viewers -= use.card.cost;
+    player.rest.push(...player.hand.splice(index, 1));
+    if (use.heal) {
+      this.heal(use.slot, this.effect(use.card, "content.postCollabHealOwnParticipant").amount);
+    } else {
+      use.slot.guest.attackForbiddenUntil = this.turn + 1;
+    }
+    this.log.unshift(`‘${use.card.name}’ 합방 후 발동.`);
+    return true;
+  }
+
+  closeCollab() {
+    this.afterCollab = null;
+    this.resolveVictory();
+  }
+
+  heal(slot, amount) {
+    const bonus = this.effect(slot.broadcast, "broadcast.always.prepViewersAndHealBonus").healBonus ?? 0;
+    slot.guest.hp = Math.min(this.rawMaxHp(slot), this.rawHp(slot) + amount + bonus);
+  }
+
+  contentError(side, index, slot) {
+    const player = this.players[side];
+    const card = player.hand[index];
+    if (!this.actionReady(side)) return "현재 행동권으로 콘텐츠를 사용할 수 없습니다.";
+    if (card?.kind !== "Content") return "콘텐츠 카드를 선택하세요.";
+    if (card.contentType === "Collab") return "이 콘텐츠는 지정된 합방 타이밍에 사용합니다.";
+    if (player.viewers < card.cost) return "콘텐츠에 필요한 시청자가 부족합니다.";
+    const ref = card.effects?.[0]?.ref;
+    if (ref === "content.lasting.buffTagTensionAndHp") {
+      return player.slots.includes(slot) && slot.broadcast && !slot.content ? "" : "콘텐츠가 없는 내 방송 슬롯을 선택하세요.";
+    }
+    if (ref === "content.redrawIfBehindAndUniverseOnly") {
+      return this.tagged(player.idol, "#유니버스") && player.viewers < this.players[this.opponent(side)].viewers &&
+        player.hand.length > 1 ? "" : "#유니버스 아이돌이 상대보다 시청자가 적고 되돌릴 손패가 있을 때만 사용할 수 있습니다.";
+    }
+    if (ref === "content.removeAllLastingContentsOnBoard") {
+      return this.allSlots().some((slot) => slot.content) ? "" : "설치된 지속형 콘텐츠가 없습니다.";
+    }
+    return "이 콘텐츠 효과는 웹 이식 중입니다.";
+  }
+
+  useContent(side, index, slot) {
+    if (this.contentError(side, index, slot)) return false;
+    const player = this.players[side];
+    const [card] = player.hand.splice(index, 1);
+    player.viewers -= card.cost;
+    if (card.contentType === "Lasting") {
+      slot.content = { card, side };
+    } else {
+      player.rest.push(card);
+      if (card.effects[0].ref === "content.redrawIfBehindAndUniverseOnly") {
+        const count = player.hand.length;
+        player.main.push(...player.hand.splice(0));
+        this.shuffle(player.main);
+        player.hand.push(...player.main.splice(0, count));
+      } else {
+        for (const installed of this.allSlots()) {
+          if (!installed.content) continue;
+          this.players[installed.content.side].rest.push(installed.content.card);
+          installed.content = null;
+        }
+      }
+    }
+    this.usedAction = true;
+    this.log.unshift(`‘${card.name}’ ${card.contentType === "Lasting" ? "설치" : "사용"}.`);
+    return true;
+  }
+
+  effectError(side, source, target) {
+    if (!this.actionReady(side)) return "현재 행동권으로 효과를 사용할 수 없습니다.";
+    const player = this.players[side];
+    if (source === null) {
+      if (!player.idol.active?.some((effect) => effect.ref === "idol.active.fullHealOneControlled")) return "이 아이돌 효과는 웹 이식 중입니다.";
+      if (player.idolUsedTurn === this.turn) return "이번 턴에 아이돌 효과를 이미 사용했습니다.";
+      if (this.allSlots().some((slot) => slot.guest?.side === side && this.effect(slot.broadcast,
+          "broadcast.always.disableIdolActiveAndLockMoveOnEnter").disableIdolActiveForOccupantOwner)) {
+        return "방송 효과로 아이돌 효과를 사용할 수 없습니다.";
+      }
+      if (player.viewers < player.idol.activeCost) return "효과에 필요한 시청자가 부족합니다.";
+      if (target?.guest?.side !== side || target.guest.faceDown) return "회복할 내 앞면 캐릭터를 선택하세요.";
+      return "";
+    }
+    if (!source.guest || source.guest.side !== side || source.guest.faceDown) return "내 앞면 캐릭터의 효과만 사용할 수 있습니다.";
+    const effect = this.effect(source.guest.card, "character.active.adjacentHpDownAndTensionUpForTag");
+    if (!effect.tag) return "사용 가능한 효과가 없거나 웹 이식 중입니다.";
+    if (source.guest.activeUsedTurn === this.turn) return "이번 턴에 효과를 이미 사용했습니다.";
+    const platform = Object.values(this.players).find((player) => player.slots.includes(source));
+    if (!platform?.slots.includes(target) || !this.adjacent(source, target) ||
+        !target.guest || target.guest.faceDown || !this.tagged(target.guest.card, effect.tag)) {
+      return "같은 방송 플랫폼의 인접한 앞면 #타비 캐릭터를 선택하세요.";
+    }
+    return "";
+  }
+
+  useEffect(side, source, target) {
+    if (this.effectError(side, source, target)) return false;
+    if (source === null) {
+      const player = this.players[side];
+      player.viewers -= player.idol.activeCost;
+      player.idolUsedTurn = this.turn;
+      this.heal(target, this.rawMaxHp(target));
+      this.log.unshift(`‘${player.idol.name}’ 효과 · ‘${target.guest.card.name}’ 체력 완전 회복.`);
+    } else {
+      const effect = this.effect(source.guest.card, "character.active.adjacentHpDownAndTensionUpForTag");
+      source.guest.activeUsedTurn = this.turn;
+      target.guest.hp = Math.max(0, this.rawHp(target) - effect.hp);
+      target.guest.tensionDelta = (target.guest.tensionDelta ?? 0) + effect.tensionDelta;
+      this.log.unshift(`‘${source.guest.card.name}’ 효과 · ‘${target.guest.card.name}’ 체력 감소, 합방 텐션 증가.`);
+      if (this.hp(target) <= 0) this.retire(target);
+    }
+    this.usedAction = true;
+    this.resolveVictory();
+    return true;
   }
 
   prepGain(side) {
@@ -191,7 +430,7 @@ class BroadcastMatch {
   }
 
   finishAction(side) {
-    if (this.phase !== "main" || this.actor !== side) return false;
+    if (this.phase !== "main" || this.actor !== side || this.afterCollab) return false;
     this.passes = this.usedAction ? 0 : this.passes + 1;
     this.log.unshift(`${this.name(side)} ${this.usedAction ? "행동 종료" : "패스"}`);
     this.usedAction = false;
