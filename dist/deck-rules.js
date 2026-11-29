@@ -39,7 +39,16 @@ const deckRules = (() => {
     }
     return { groups, error: "" };
   }
-  return { limits, names, key, groupOf, compatible, readPresets, inspect };
+  function reviewDeck(id, cards, catalog) {
+    const idol = cards.get(id);
+    const group = (candidates, limit) => {
+      const eligible = candidates.filter((card) => deckRules.compatible(card, idol));
+      return [...eligible, ...eligible, ...eligible].slice(0, limit);
+    };
+    return { Idol: [idol], Broadcast: group(catalog.broadcasts, 9),
+      Main: group([...catalog.characters, ...catalog.contents], 40) };
+  }
+  return { reviewDeck, limits, names, key, groupOf, compatible, readPresets, inspect };
 })();
 
 if (typeof module !== "undefined" && module.exports) module.exports = deckRules;

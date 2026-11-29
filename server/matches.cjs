@@ -95,6 +95,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
     const playable = active(room) && room.disconnected.length === 0;
     const slots = playable && match.actionReady(seat.side) ? board(room) : [];
     const selectionSide = room.followup?.[0];
+    const participantId = (side) => room.seats.find((other) => other.side === side)?.id;
     const participants = room.seats.map((other) => {
       const state = match?.players[other.side];
       return {
@@ -109,7 +110,9 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
           id: slotId(other, slot), x: slot.x, y: slot.y, broadcast: cardView(slot.broadcast),
           character: !slot.guest ? null : slot.guest.faceDown ? { faceDown: true } : {
             ...cardView(slot.guest.card), faceDown: false, hp: match.hp(slot), tension: match.tension(slot),
+            controllerId: participantId(slot.guest.side),
           },
+          content: slot.content ? { ...cardView(slot.content.card), controllerId: participantId(slot.content.side) } : null,
         })) ?? [],
       };
     });
@@ -136,9 +139,9 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
         })),
         collabChoices: playable && selectionSide === seat.side ? followupCards(match, seat.side).map(cardView) : [],
 
-        faceDown: own?.slots.filter((slot) => slot.guest?.faceDown).map((slot) => ({
-          slotId: slotId(seat, slot), card: cardView(slot.guest.card),
-        })) ?? [],
+        faceDown: match ? board(room).filter(({ slot }) => slot.guest?.faceDown && slot.guest.side === seat.side).map(({ id, slot }) => ({
+          slotId: id, card: cardView(slot.guest.card),
+        })) : [],
         finishAction: playable && match.phase === "main" && match.actor === seat.side && !match.afterCollab && !match.contentChoice
           ? (match.usedAction ? "end" : "pass") : null,
         appearances: playable ? own.hand.flatMap((card, index) => own.slots.flatMap((slot) =>

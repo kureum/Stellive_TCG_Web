@@ -168,3 +168,14 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
 .effect-choice-card img{display:block;width:58px;aspect-ratio:427/620;object-fit:contain;border-radius:4px}
 #zone-cards:has(.effect-choice-card){max-height:60vh;overflow:auto;padding:4px}
 .slot-art:has(.card-moving){position:relative;z-index:3}
+
+#online-battle-status{margin:12px auto;max-width:1200px;padding-inline:16px}
+#battle-surrender,#battle-result{max-width:min(90vw,440px)}
+#battle-surrender footer{display:flex;gap:10px;justify-content:flex-end}
+.battle-result{text-align:center;padding:28px}
+.battle-result h2{font-size:clamp(3.5rem,12vw,6rem);line-height:1.15;color:var(--result-color,#d3dbef)}
+.battle-result[data-outcome=win]{--result-color:#92ddff}
+.battle-result[data-outcome=lose]{--result-color:#ffacbb}
+.battle-result[open]{animation:battle-result-in .54s cubic-bezier(.16,1,.3,1) both}
+@keyframes battle-result-in{from{transform:translateY(20px) scale(.9);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.battle-result[open]{animation:none}}

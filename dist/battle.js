@@ -8,21 +8,14 @@ const cards = new Map(
 );
 const kind = { Idol: "아이돌", Broadcast: "방송", Character: "캐릭터", Content: "콘텐츠" };
 const art = (id) => "../assets/" + (availableArt.has(id) ? id : "Card_Backside") + ".webp";
-const preset = Number(new URLSearchParams(location.search).get("preset"));
+const parameters = new URLSearchParams(location.search);
+const online = parameters.get("online") === "1";
+const preset = Number(parameters.get("preset"));
 const savedIds = Number.isInteger(preset) && preset >= 1 && preset <= 5
   ? deckRules.readPresets(cards)[preset - 1] : null;
 const savedDeck = savedIds && deckRules.inspect(savedIds, cards);
-function reviewDeck(id) {
-  const idol = cards.get(id);
-  const group = (candidates, limit) => {
-    const eligible = candidates.filter((card) => deckRules.compatible(card, idol));
-    return [...eligible, ...eligible, ...eligible].slice(0, limit);
-  };
-  return { Idol: [idol], Broadcast: group(catalog.broadcasts, 9),
-    Main: group([...catalog.characters, ...catalog.contents], 40) };
-}
-const playerDeck = savedDeck && !savedDeck.error ? savedDeck.groups : reviewDeck("IDOL-STL04");
-const enemyDeck = reviewDeck("IDOL-STL10");
+const playerDeck = savedDeck && !savedDeck.error ? savedDeck.groups : deckRules.reviewDeck("IDOL-STL04", cards, catalog);
+const enemyDeck = deckRules.reviewDeck("IDOL-STL10", cards, catalog);
 let match;
 let opponentTimer;
 let selection;
@@ -159,7 +152,7 @@ function showTab(isLog) {
 }
 
 function detailAction(card, source) {
-  if (!source || (source.slot && source.slot.guest?.side !== "player")) return "";
+  if (online || !source || (source.slot && source.slot.guest?.side !== "player")) return "";
   const { index, slot, idol } = source;
   if (index !== undefined && (card.kind !== "Content" || match.players.player.hand[index] !== card)) return "";
   const action = index !== undefined ? "카드 사용" : "효과 사용";
@@ -209,18 +202,18 @@ function render() {
   const myAction = match.actor === "player";
   byId("round").textContent = String(match.turn).padStart(2, "0");
   byId("owner").textContent = match.phase === "finished" ? "대전 종료" : myAction ? "내 턴" : "상대 턴";
-  byId("battle-source").textContent = match.phase === "setup" ? "방송 설치" : "본게임";
+  byId("battle-source").textContent = (online ? "온라인 · " : "") + (match.phase === "setup" ? "방송 설치" : "본게임");
   const end = byId("end");
   end.textContent = match.phase === "finished" ? "대전 종료" : !myAction ? "상대 턴" :
     match.phase === "setup" ? "방송 설치" : match.usedAction ? "행동 종료" : "패스";
-  end.disabled = !myAction || match.phase !== "main" || Boolean(match.afterCollab || match.contentChoice);
+  end.disabled = (online && !snapshot.private.finishAction) || !myAction || match.phase !== "main" || Boolean(match.afterCollab || match.contentChoice);
   byId("turn-control").dataset.turn = match.phase === "finished" ? "" : match.actor;
   byId("history").replaceChildren(...match.log.map((message) => {
     const item = document.createElement("li");
     item.textContent = message;
     return item;
   }));
-  byId("match-note").textContent = target?.hint ?? match.log[0];
+  byId("match-note").textContent = target?.hint ?? match.log[0] ?? "";
   drawSide("enemy");
   drawSide("player");
   const player = match.players.player;
@@ -406,6 +399,10 @@ function updateContentChoice() {
 
 function dismissZone(event) {
   event?.preventDefault();
+  if (online) {
+    byId("zone").close();
+    return;
+  }
   if (match.contentChoice?.kind === "discard") return;
   if (match.finishContentChoice("player")) {
     render();
@@ -416,6 +413,21 @@ function dismissZone(event) {
 }
 
 function drawCollabFollowup() {
+  if (online) {
+    const waitingForOther = Boolean(snapshot.selectionPlayerId && snapshot.selectionPlayerId !== snapshot.selfId);
+    const paused = Boolean(snapshot.disconnected.length);
+    const button = byId("close-collab");
+    button.disabled = paused || waitingForOther;
+    button.textContent = snapshot.selectionPlayerId ? "선택 마치기" : "닫기";
+    if (paused || waitingForOther) {
+      byId("collab-followup").textContent = paused ? "상대가 다시 연결되면 선택을 이어갑니다." : "상대의 선택을 기다리고 있습니다.";
+      return;
+    }
+    if (!snapshot.selectionPlayerId) {
+      byId("collab-followup").textContent = "합방 결과를 확인했습니다.";
+      return;
+    }
+  }
   const available = match.players.player.hand.map((_, index) => {
     const use = match.collabContent("player", index);
     return use ? `<button class="quiet" data-post-collab="${index}">${use.card.name} 사용</button>` : "";
@@ -432,10 +444,16 @@ function openCollab(result) {
       <img src="${art(card.id)}" alt=""><figcaption><strong>${card.name}</strong><small>텐션 ${statValue(result.tension[index], card.tension)} · 체력 ${statValue(result.before[index], card.hpMax)} → ${statValue(result.after[index], card.hpMax)}</small>${result.defeated[index] ? "<small>휴식 존으로 이동</small>" : ""}</figcaption>
     </figure>`).join('<span class="collab-impact" aria-hidden="true">✦</span>');
   drawCollabFollowup();
-  byId("collab-window").showModal();
+  if (!byId("collab-window").open) byId("collab-window").showModal();
 }
 
 function finishCollab() {
+  if (online) {
+    if (snapshot.disconnected.length) return;
+    if (!snapshot.selectionPlayerId) byId("collab-window").close();
+    else if (snapshot.selectionPlayerId === snapshot.selfId) sendOnline({ type: "skipCollabContent" });
+    return;
+  }
   if (!match.afterCollab) return;
   const actor = match.afterCollab.side;
   byId("collab-window").close();
@@ -448,7 +466,7 @@ function finishCollab() {
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-card], [data-zone], [data-action], [data-install-card], [data-broadcast-preview], [data-use-detail], [data-confirm-content], [data-post-collab], [data-content-choice]");
-  if (!button) return;
+  if (!match || !button) return;
   const { card, side, zone, action, x, y, installCard, broadcastPreview } = button.dataset;
   if (button.dataset.useDetail !== undefined) {
     useDetail();
@@ -465,6 +483,10 @@ document.addEventListener("click", (event) => {
       updateContentChoice();
     }
   } else if (button.dataset.postCollab !== undefined) {
+    if (online) {
+      sendOnline({ type: "useCollabContent", cardInstanceId: snapshot.private.hand[Number(button.dataset.postCollab)]?.instanceId });
+      return;
+    }
     if (match.useCollabContent("player", Number(button.dataset.postCollab))) {
       render();
       drawCollabFollowup();
@@ -473,6 +495,11 @@ document.addEventListener("click", (event) => {
     previewBroadcast(broadcastPreview);
   } else if (installCard) {
     const index = match.players.player.broadcasts.findIndex((card) => card.id === installCard);
+    if (online) {
+      if (setupSlot) sendOnline({ type: "installBroadcast", slotId: setupSlot.id,
+        cardInstanceId: snapshot.private.broadcasts[index]?.instanceId });
+      return;
+    }
     if (setupSlot && match.install("player", setupSlot, index)) {
       closeSetup();
       render();
@@ -485,6 +512,20 @@ document.addEventListener("click", (event) => {
       openSetup(slot);
     } else {
       if (!target) return;
+      if (online) {
+        const command = { slotId: slot.id };
+        if (action === "move" || action === "collab") {
+          command.type = action;
+          command.sourceSlotId = target.slot.id;
+        } else if (action === "flip") {
+          command.type = "flipAppearance";
+        } else {
+          command.type = action === "face-down" ? "appearFaceDown" : "appearFaceUp";
+          command.cardInstanceId = snapshot.private.hand[target.index]?.instanceId;
+        }
+        sendOnline(command);
+        return;
+      }
       let changed;
       let origin;
       if (action === "collab") {
@@ -532,6 +573,10 @@ byId("collab-window").addEventListener("cancel", (event) => {
 });
 byId("reset").addEventListener("click", reset);
 byId("end").addEventListener("click", () => {
+  if (online) {
+    sendOnline({ type: "finishAction" });
+    return;
+  }
   if (!match.finishAction("player")) return;
   target = null;
   render();
@@ -579,4 +624,180 @@ handRegion.addEventListener("click", (event) => {
   }
 }, true);
 
-reset();
+let session;
+let snapshot;
+let polling = false;
+let submitting = false;
+let retry;
+let collabVersion;
+let networkError = "";
+let serverOffset = 0;
+let exitAfterResult = "../lobby/";
+
+function onlineStatus() {
+  const notice = byId("online-battle-status");
+  const disconnected = snapshot?.disconnected[0];
+  const remaining = disconnected && Math.max(0, Math.ceil((disconnected.deadline - Date.now() - serverOffset) / 1000));
+  notice.textContent = networkError || (disconnected ? `상대 재접속 대기 · ${remaining}초` : "");
+  notice.hidden = !notice.textContent;
+}
+
+function onlineHistory(next, previous) {
+  if (next.phase === "finished") return "대전이 종료되었습니다.";
+  if (next.disconnected.length) return "상대의 재접속을 기다리고 있습니다.";
+  if (next.selectionPlayerId) return next.selectionPlayerId === next.selfId
+    ? "합방 후 콘텐츠를 선택하세요." : "상대의 합방 후 선택을 기다리고 있습니다.";
+  const ownTurn = next.actorId === next.selfId;
+  if (next.phase === "setup") return ownTurn ? "내 방송 슬롯을 선택해 방송 카드를 설치하세요." : "상대가 방송 카드를 설치하고 있습니다.";
+  if (previous?.phase === "setup") return "방송 설치를 마쳤습니다. 본게임을 시작합니다.";
+  return ownTurn ? "내 행동권입니다." : "상대 행동권입니다.";
+}
+
+function applyOnline(next) {
+  if (snapshot && next.version < snapshot.version) return;
+  serverOffset = next.serverTime - Date.now();
+  networkError = "";
+  const previous = snapshot;
+  if (previous?.version === next.version) {
+    onlineStatus();
+    return;
+  }
+  const move = next.lastMove;
+  const from = previous && move?.version > previous.version && match.positions.get(move.sourceSlotId);
+  const origin = from && slotCharacter(from.side, from.slot)?.getBoundingClientRect();
+  const oldSlot = detailSource?.slot;
+  const oldLog = match?.log ?? [];
+  snapshot = next;
+  match = projectOnlineBattle(next, cards);
+  const note = onlineHistory(next, previous);
+  match.log = note === oldLog[0] ? oldLog : [note, ...oldLog].slice(0, 40);
+  target = null;
+  detailSource = oldSlot ? { slot: match.positions.get(oldSlot.id)?.slot } : null;
+  if (setupSlot) closeSetup();
+  const first = !selection;
+  if (first) selection = match.players.player.idol.id;
+  render();
+  document.querySelector("main").hidden = false;
+  if (first) showCard(selection);
+  if (origin) {
+    const to = match.positions.get(move.slotId);
+    if (to) animateMove(origin, slotCharacter(to.side, to.slot));
+  }
+  onlineStatus();
+  if (next.phase === "finished") {
+    showOnlineResult();
+  } else if (next.lastCollab && collabVersion !== next.lastCollab.version) {
+    collabVersion = next.lastCollab.version;
+    const { cards: entries, ...result } = next.lastCollab;
+    openCollab({ ...result, cards: entries.map(({ cardId }) => cards.get(cardId)) });
+  } else if (byId("collab-window").open) {
+    drawCollabFollowup();
+  }
+}
+
+function exitOnline(href) {
+  onlineMatch.forget(session);
+  location.replace(href);
+}
+
+function showOnlineResult() {
+  for (const id of ["zone", "collab-window", "battle-surrender"]) byId(id).close();
+  const won = snapshot.winnerId === snapshot.selfId;
+  const draw = !snapshot.winnerId;
+  const dialog = byId("battle-result");
+  dialog.dataset.outcome = draw ? "draw" : won ? "win" : "lose";
+  byId("result-heading").textContent = draw ? "Draw" : won ? "Win!" : "Lose…";
+  byId("result-reason").textContent = snapshot.endReason === "surrender" ? (won ? "상대가 항복했습니다." : "항복했습니다.")
+    : snapshot.endReason === "disconnect" ? (draw ? "재접속 유예가 동시에 끝났습니다."
+      : won ? "상대의 재접속 유예가 끝났습니다." : "재접속 유예가 끝났습니다.")
+    : "시청자 10만 명 달성";
+  if (!dialog.open) dialog.showModal();
+}
+
+async function refreshOnline() {
+  if (polling || snapshot?.phase === "finished") return;
+  polling = true;
+  try {
+    const next = await onlineMatch.state(session);
+    if (next.phase === "waiting") {
+      location.replace("../lobby/");
+      return;
+    }
+    applyOnline(next);
+  } catch (error) {
+    if (error.status === 401 || error.status === 404) {
+      exitOnline("../lobby/?expired=1");
+      return;
+    }
+    networkError = "서버 연결을 다시 확인하고 있습니다.";
+    onlineStatus();
+  } finally {
+    polling = false;
+  }
+}
+
+async function sendOnline(action) {
+  if (!snapshot || submitting || snapshot.phase === "finished") return;
+  submitting = true;
+  const key = JSON.stringify([snapshot.version, action]);
+  if (retry?.key !== key) retry = { key, command: { ...action, version: snapshot.version, requestId: crypto.randomUUID() } };
+  const button = byId("surrender-confirm");
+  button.disabled = true;
+  try {
+    const { state } = await onlineMatch.act(session, retry.command);
+    retry = null;
+    applyOnline(state);
+  } catch (error) {
+    if (error.status) retry = null;
+    const message = "행동을 확인하지 못했습니다. 잠시 후 다시 시도하세요.";
+    if (action.type === "surrender") byId("surrender-error").textContent = message;
+    await refreshOnline();
+    if (snapshot.phase !== "finished") {
+      networkError = message;
+      onlineStatus();
+      if (action.type === "useCollabContent" || action.type === "skipCollabContent") {
+        byId("announce").textContent = message;
+      }
+    }
+  } finally {
+    submitting = false;
+    button.disabled = false;
+  }
+}
+
+function startOnline() {
+  session = onlineMatch.active();
+  if (!session) {
+    location.replace("../lobby/");
+    return;
+  }
+  document.querySelector("main").hidden = true;
+  byId("reset").hidden = true;
+  networkError = "온라인 매치에 연결하는 중입니다.";
+  onlineStatus();
+  document.querySelector(".battle-nav").addEventListener("click", (event) => {
+    const link = event.target.closest("a");
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (!snapshot) return;
+    exitAfterResult = link.href;
+    byId("surrender-error").textContent = "";
+    byId("battle-surrender").showModal();
+  });
+  byId("keep-playing").addEventListener("click", () => {
+    exitAfterResult = "../lobby/";
+    byId("battle-surrender").close();
+  });
+  byId("battle-surrender").addEventListener("cancel", () => { exitAfterResult = "../lobby/"; });
+  byId("surrender-confirm").addEventListener("click", () => sendOnline({ type: "surrender" }));
+  byId("battle-result").addEventListener("cancel", (event) => event.preventDefault());
+  byId("result-exit").addEventListener("click", () => exitOnline(exitAfterResult));
+  window.addEventListener("online", refreshOnline);
+  window.addEventListener("pageshow", refreshOnline);
+  setInterval(refreshOnline, 850);
+  setInterval(onlineStatus, 1000);
+  refreshOnline();
+}
+
+if (online) startOnline();
+else reset();

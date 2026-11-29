@@ -12,6 +12,19 @@ const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((c
 const files = new Map([
   ["/online/", [resolve(__dirname, "preview/index.html"), "text/html"]],
   ["/online/online.js", [resolve(__dirname, "preview/online.js"), "text/javascript"]],
+  ["/", ["index.html", "text/html"]],
+  ["/lobby/", ["lobby/index.html", "text/html"]],
+  ["/lobby/lobby.js", ["lobby/lobby.js", "text/javascript"]],
+  ["/battle/", ["battle/index.html", "text/html"]],
+  ["/battle.js", ["battle.js", "text/javascript"]],
+  ["/battle-online.js", ["battle-online.js", "text/javascript"]],
+  ["/battle-engine.js", ["battle-engine.js", "text/javascript"]],
+  ["/online-match.js", ["online-match.js", "text/javascript"]],
+  ["/deck/", ["deck/index.html", "text/html"]],
+  ["/deck/deck.js", ["deck/deck.js", "text/javascript"]],
+  ["/deck/deck.css", ["deck/deck.css", "text/css"]],
+  ["/effect-display.js", ["effect-display.js", "text/javascript"]],
+  ["/scenes.css", ["scenes.css", "text/css"]],
   ["/battle.css", ["battle.css", "text/css"]],
   ["/cards.js", ["cards.js", "text/javascript"]],
   ["/deck-rules.js", ["deck-rules.js", "text/javascript"]],
@@ -47,8 +60,8 @@ function createMatchServer({ random, now } = {}) {
       if (method === "GET" && pathname === "/healthz") {
         return send(response, 200, { status: "ok" });
       }
-      if (method === "GET" && (pathname === "/" || pathname === "/online")) {
-        response.writeHead(302, { Location: "/online/", "Cache-Control": "no-store" });
+      if (method === "GET" && ["/online", "/lobby", "/battle", "/deck"].includes(pathname)) {
+        response.writeHead(302, { Location: pathname + "/", "Cache-Control": "no-store" });
         return response.end();
       }
       const token = request.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
@@ -62,7 +75,7 @@ function createMatchServer({ random, now } = {}) {
         if (action === "join" && method === "POST") return send(response, 200, store.join(id, (await readBody(request))?.deck));
         if (action === "actions" && method === "POST") return send(response, 200, store.act(id, token, await readBody(request)));
       }
-      if (method === "GET" && /^\/assets\/(?:[A-Z]+-[A-Z0-9]+|Card_Backside)\.webp$/.test(pathname)) {
+      if (method === "GET" && /^\/assets\/(?:[A-Z]+-[A-Z0-9]+|Card_Backside|Background|menu-arena|menu-deck)\.webp$/.test(pathname)) {
         let image;
         try {
           image = readFileSync(resolve(dist, "." + pathname));

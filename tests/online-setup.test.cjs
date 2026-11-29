@@ -38,9 +38,20 @@ async function connect(t, now) {
 
 test("two independent HTTP sessions share setup and turns without receiving each other's private state", async (t) => {
   const { base, root, call } = await connect(t);
-  const entry = await fetch(base + "/", { redirect: "manual" });
-  assert.equal(entry.status, 302);
-  assert.equal(entry.headers.get("location"), "/online/");
+  for (const [route, marker] of [
+    ["/", /Unofficial Stellive TCG Fan Game/],
+    ["/lobby/", /id="create-room"/],
+    ["/battle/", /id="broadcast-setup"/],
+    ["/deck/", /덱 편집/],
+    ["/battle-online.js", /projectOnlineBattle/],
+    ["/online-match.js", /\/api\/matches/],
+  ]) {
+    const page = await fetch(base + route);
+    assert.equal(page.status, 200, route);
+    assert.match(await page.text(), marker, route);
+  }
+  assert.equal((await fetch(base + "/assets/menu-arena.webp")).headers.get("content-type"), "image/webp");
+  assert.equal((await fetch(base + "/server/matches.cjs")).status, 404);
   assert.deepEqual(await call("/healthz"), { status: "ok" });
   assert.match(await (await fetch(base + "/online/")).text(), /온라인 대전 검수/);
   await call(root, { data: { deck: [] }, status: 400 });

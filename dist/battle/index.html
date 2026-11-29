@@ -1,8 +1,9 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="스텔라이브 TCG 대전 화면 검수용 시안"><title>Dreamers’ Stage · 대전</title><link rel="stylesheet" href="../battle.css"><script defer src="../cards.js"></script><script defer src="../effect-display.js"></script><script defer src="../assets-index.js"></script><script defer src="../deck-rules.js"></script><script defer src="../battle-engine.js"></script><script defer src="../battle.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="스텔라이브 TCG 대전 화면 검수용 시안"><title>Dreamers’ Stage · 대전</title><link rel="stylesheet" href="../battle.css"><script defer src="../cards.js"></script><script defer src="../effect-display.js"></script><script defer src="../assets-index.js"></script><script defer src="../deck-rules.js"></script><script defer src="../battle-engine.js"></script><script defer src="../online-match.js"></script><script defer src="../battle-online.js"></script><script defer src="../battle.js"></script></head>
 <body>
 <header class="top"><div class="brand"><span class="star" aria-hidden="true">✦</span><div><strong>DREAMERS’ STAGE</strong><small>스텔라이브 TCG</small></div></div><nav class="battle-nav" aria-label="화면 이동"><a href="../">메인</a><a href="../lobby/">대전 로비</a><a href="../deck/">덱 편집</a></nav><button id="reset" class="quiet">시안 초기화</button></header>
+<p id="online-battle-status" class="match-note" role="status" hidden></p>
 <main>
 <section id="battle" aria-label="방송 플랫폼">
   <div class="turn"><span>TURN <b id="round">04</b></span><strong id="owner">내 턴</strong><span id="battle-source">메인 게임</span></div>
@@ -37,6 +38,15 @@
   <header><h2 id="collab-title">합방</h2><button class="quiet" id="close-collab">합방 종료</button></header>
   <div class="collab-stage" id="collab-stage"></div>
   <div class="collab-followup" id="collab-followup"></div>
+</dialog>
+<dialog id="battle-surrender" aria-labelledby="surrender-title">
+  <h2 id="surrender-title">항복하시겠습니까?</h2><p>항복하면 이번 대전에서 패배합니다.</p>
+  <p id="surrender-error" role="status"></p>
+  <footer><button class="quiet" id="keep-playing">계속 대전</button><button class="primary" id="surrender-confirm">항복</button></footer>
+</dialog>
+<dialog id="battle-result" class="battle-result" aria-labelledby="result-heading">
+  <h2 id="result-heading" lang="en"></h2><p id="result-reason"></p>
+  <button class="primary" id="result-exit">로비로 돌아가기</button>
 </dialog>
 <div id="announce" class="sr-only" role="status"></div>
 </body>

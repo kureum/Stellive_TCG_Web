@@ -54,3 +54,8 @@
 .match-options{padding:14px}.deck-summary{margin-bottom:13px}.deck-summary p,.online p{color:var(--muted);font-size:.87rem;line-height:1.45;margin:6px 0 10px}.start{display:block;text-align:center;text-decoration:none}.start[aria-disabled=true]{opacity:.55}
 .online{border-top:1px solid var(--line);margin-top:18px;padding-top:13px}.online h3{font-size:.92rem;margin:0}.online button:disabled{opacity:.55;cursor:default}
 @media(max-width:640px){.lobby{grid-template-columns:1fr;padding:14px 10px}.scene-page .top{padding-inline:8px}.scene-page .brand strong{font-size:.71rem}.battle-nav{gap:0}.battle-nav a{padding:5px;font-size:.74rem}}
+
+.online-entry,.room-join,.resume-matches{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.online-entry input,.online-entry select{min-width:0;max-width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#14182c;color:var(--text);font:inherit}
+.online-entry input{width:10rem}
+.online [hidden]{display:none}
