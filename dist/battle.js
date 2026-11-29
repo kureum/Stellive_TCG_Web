@@ -61,10 +61,10 @@ function animateMove(origin, destination) {
   animation.finished.then(cleanup, cleanup);
 }
 
-function cardButton(id, rotated = false, attributes = "", faceDown = false) {
+function cardButton(id, rotated = false, attributes = "", faceDown = false, layer = "") {
   const card = cards.get(id);
   const image = faceDown ? "../assets/Card_Backside.webp" : art(id);
-  return `<button class="card${rotated ? " rotated" : ""}" data-card="${id}" aria-label="${card.name} 상세" aria-pressed="${id === selection}" ${attributes}><img src="${image}" alt=""></button>`;
+  return `<button class="card${rotated ? " rotated" : ""}${layer ? " " + layer : ""}" data-card="${id}" aria-label="${card.name} 상세" aria-pressed="${id === selection}" ${attributes}><img src="${image}" alt=""></button>`;
 }
 
 function viewerDigits(previous, current) {
@@ -103,11 +103,11 @@ function drawSide(key) {
       return `<div class="slot empty" ${coordinate}><span class="empty-mark" aria-hidden="true">◇</span>${action}</div>`;
     }
     const guest = slot.guest;
-    let character = '<span class="empty-mark" aria-hidden="true">◇</span>';
+    let character = "";
     if (guest?.faceDown && guest.side === "enemy") {
-      character = '<div class="card rotated" aria-label="상대 뒷면 캐릭터" role="img"><img src="../assets/Card_Backside.webp" alt=""></div>';
+      character = '<div class="card rotated slot-character-card" aria-label="상대 뒷면 캐릭터" role="img"><img src="../assets/Card_Backside.webp" alt=""></div>';
     } else if (guest) {
-      character = cardButton(guest.card.id, guest.side === "enemy", `data-slot-side="${key}" ${coordinate}`, guest.faceDown);
+      character = cardButton(guest.card.id, guest.side === "enemy", `data-slot-side="${key}" ${coordinate}`, guest.faceDown, "slot-character-card");
     }
     let status = "<small>빈 출연 자리</small>";
     if (guest) status = guest.faceDown ? "<small>뒷면 출연</small>"
@@ -130,9 +130,15 @@ function drawSide(key) {
     } else if (target?.type === "effect" && !match.effectError("player", target.source, slot)) {
       status = buttonForSlot("effect", key, slot, "대상 선택");
     }
+    const broadcast = cardButton(slot.broadcast.id, false, `data-platform-owner="${key}"`, false, "slot-broadcast-card");
     const content = slot.content
-      ? `<button class="broadcast" data-card="${slot.content.card.id}" data-platform-owner="${slot.content.side}">${slot.content.card.name}</button>` : "";
-    return `<div class="slot occupied ${guest ? "" : "empty"}" ${coordinate}>${character}<div class="slot-info"><button class="broadcast" data-card="${slot.broadcast.id}" data-platform-owner="${key}" aria-pressed="${slot.broadcast.id === selection}">${slot.broadcast.name}</button>${content}${status}</div></div>`;
+      ? cardButton(slot.content.card.id, slot.content.side === "enemy", `data-platform-owner="${slot.content.side}"`,
+        false, guest ? "slot-content-card tucked" : "slot-content-card") : "";
+    const name = `<small class="slot-broadcast-name" title="${slot.broadcast.name}">${slot.broadcast.name}</small>`;
+    return `<div class="slot occupied" ${coordinate}>
+      <div class="slot-art">${broadcast}${content}${character}</div>
+      <div class="slot-info">${name}${status}</div>
+    </div>`;
   }));
   const idolName = enemy ? `<b>${side.idol.name}</b>` : "";
   const idol = `${idolName}<div class="idol-card-space">${cardButton(side.idol.id, enemy, enemy ? "" : 'data-idol="player"')}</div>`;
