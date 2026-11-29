@@ -32,8 +32,8 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `content.collabClicheSpendBuffRefund` | PreCollab | CNTS-STR014 | ManualTriggerCandidate / F | NOT_STARTED |
 | `content.drawThenDiscard` | Content | CNTS-STR012 | PrivateSelection / C | 온라인 검증 · 선택권자 전용 후보, 새로고침 후 선택 재개 |
 | `content.forbidOpponentAttackUntilNextTurn` | PostCollab | CNTS-STR013 | PersistentStatus / D | INTEGRATED (로컬) |
-| `content.forceOpponentFlipOrSack` | Content | CNTS-STR007 | OpponentChoiceSelection / F | 온라인 검증 · 상대 전용 비용·응답, 거절, 재접속, 중복 요청. |
-| `content.forceOpponentSummonOrSackFromHand` | Content | CNTS-STR011 | PrivateSelection / C | 온라인 명령 연결 · 무작위 공개, 출연, 휴식 존 엔진 검증. 문구와 Unity 선택 규칙 확인 필요. |
+| `content.forceOpponentFlipOrSack` | Content | CNTS-STR007 | OpponentChoiceSelection / F | 온라인 검증 · 상대 전용 비용·응답, 거절, 재접속, 중복 요청. 발동자 소유 방송의 상대 컨트롤 카드도 엔진 검증. |
+| `content.forceOpponentSummonOrSackFromHand` | Content | CNTS-STR011 | PrivateSelection / C | 온라인 명령 연결 · 무작위 공개, 가능한 출연 거절 차단, 불가능 시 휴식 존 이동 검증. |
 | `content.invertNegativeAmountForTagThisTurn` | Content | CNTS-STR001 | PersistentStatus / D | NOT_STARTED |
 | `content.lasting.buffTagTensionAndHp` | Content | CNTS-STR015 | PersistentStatus / D | 온라인 HTTP 검증 · 슬롯 설치 및 #린 체력 보정 |
 | `content.lockBroadcastIdNoMoveNoKOUntilNextEnd` | Content | CNTS-STR003 | PersistentStatus / D | NOT_STARTED |

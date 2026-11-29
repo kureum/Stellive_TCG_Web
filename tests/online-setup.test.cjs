@@ -499,16 +499,17 @@ test("forced hand reveal chooses once and keeps payment tied to a valid defender
   const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
   const rin = rules.inspect(deck("IDOL-STL10"), cards).groups;
   const tabi = rules.inspect(deck("IDOL-STL04"), cards).groups;
-  for (const [id, viewers, accept, outcome] of [
+  for (const [id, viewers, accept, outcome, hasSlot = true] of [
     ["CNTS-STR007", 12000, false, "revealed"],
     ["CHTR-PST002", 11999, false, "rest"],
     ["CHTR-PST002", 12000, true, "appeared"],
-    ["CHTR-PST002", 12000, false, "rest"],
+    ["CHTR-PST002", 12000, false, "rest", false],
+
   ]) {
     const match = new BroadcastMatch(rin, tabi, () => 0);
     const chosen = cards.get(id);
     const target = match.players.enemy.slots[0];
-    target.broadcast = tabi.Broadcast[0];
+    if (hasSlot) target.broadcast = tabi.Broadcast[0];
     match.phase = "main";
     match.players.player.hand = [cards.get("CNTS-STR011")];
     match.players.player.viewers = 13000;
@@ -520,6 +521,9 @@ test("forced hand reveal chooses once and keeps payment tied to a valid defender
       assert.equal(match.finishAction("player"), false);
       assert.equal(match.resolveReaction("player", accept, target), false);
       assert.equal(match.resolveReaction("enemy", true, match.players.player.slots[0]), false);
+      assert.equal(match.resolveReaction("enemy", false), false);
+      assert.equal(match.contentChoice, pending);
+      assert.equal(match.players.enemy.viewers, viewers);
       assert.equal(match.resolveReaction("enemy", accept, accept ? target : undefined), true);
     }
     assert.equal(match.lastReaction.card, chosen);
@@ -561,4 +565,28 @@ test("Tabi's adjacent active effect applies to all eligible face-up neighbors", 
   for (const slot of [hidden, distant]) assert.equal(match.hp(slot), 3);
   match.usedAction = false;
   assert.equal(match.useEffect("player", source), false);
+});
+
+
+test("forced flip targets the opposing controller even on the activator's broadcast", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const deckGroups = rules.inspect(deck("IDOL-STL04"), cards).groups;
+  const match = new BroadcastMatch(deckGroups, deckGroups, () => 0);
+  match.phase = "main";
+  const ownSlot = match.slot("player", 2, 2);
+  ownSlot.broadcast = deckGroups.Broadcast[0];
+  const character = cards.get("CHTR-PST002");
+  ownSlot.guest = { card: character, side: "player", faceDown: true };
+  match.players.player.hand = [cards.get("CNTS-STR007")];
+  match.players.player.viewers = 6000;
+  match.players.enemy.viewers = 12000;
+  assert.equal(match.useContent("player", 0, ownSlot), false);
+  ownSlot.guest.side = "enemy";
+  assert.equal(match.useContent("player", 0, ownSlot), true);
+  assert.equal(match.contentChoice.side, "enemy");
+  assert.equal(match.resolveReaction("enemy", true), true);
+  assert.equal(ownSlot.guest.side, "enemy");
+  assert.equal(ownSlot.guest.faceDown, false);
+  assert.equal(match.players.enemy.viewers, 0);
 });

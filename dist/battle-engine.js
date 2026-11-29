@@ -333,8 +333,8 @@ class BroadcastMatch {
     }
     if (ref === "content.forceOpponentFlipOrSack") {
       const opponent = this.opponent(side);
-      return this.players[opponent].slots.includes(slot) && slot.guest?.side === opponent && slot.guest.faceDown
-        ? "" : "상대 방송의 뒷면 캐릭터를 선택하세요.";
+      return this.allSlots().includes(slot) && slot.guest?.side === opponent && slot.guest.faceDown
+        ? "" : "상대가 컨트롤하는 뒷면 캐릭터를 선택하세요.";
     }
     if (ref === "content.forceOpponentSummonOrSackFromHand") {
       return this.players[this.opponent(side)].hand.length ? "" : "상대 손패가 비어 있습니다.";
@@ -435,7 +435,9 @@ class BroadcastMatch {
     if (!choice || choice.side !== side || !["forcedFlip", "forcedSummon"].includes(choice.kind)) return false;
     const player = this.players[side];
     const flip = choice.kind === "forcedFlip";
-    if (accept && (player.viewers < choice.cost || (!flip && !choice.slots.includes(slot)))) return false;
+    const canPay = player.viewers >= choice.cost;
+    if (accept && (!canPay || (!flip && !choice.slots.includes(slot)))) return false;
+    if (!accept && !flip && canPay && choice.slots.length) return false;
     const card = flip ? choice.slot.guest.card : choice.card;
     if (flip) {
       if (accept) {

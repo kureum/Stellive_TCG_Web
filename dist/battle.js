@@ -119,7 +119,7 @@ function drawSide(key) {
         status = buttonForSlot("collab", key, slot, "합방");
       }
     } else if (target?.type === "content" && !match.contentError("player", target.index, slot)) {
-      status = buttonForSlot("content", key, slot, key === "enemy" ? "대상 선택" : "콘텐츠 설치");
+      status = buttonForSlot("content", key, slot, match.players.player.hand[target.index].contentType === "Lasting" ? "콘텐츠 설치" : "대상 선택");
     } else if (target?.type === "effect" && !match.effectError("player", target.source, slot)) {
       status = buttonForSlot("effect", key, slot, "대상 선택");
     }
@@ -369,7 +369,7 @@ function useDetail() {
     const forcedFlip = card.effects?.[0]?.ref === "content.forceOpponentFlipOrSack";
     if (card.contentType === "Lasting" || forcedFlip) {
       target = { type: "content", index: source.index, hint: forcedFlip
-        ? "상대 방송의 뒷면 캐릭터를 선택하세요." : "설치할 내 방송 슬롯을 선택하세요." };
+        ? "상대가 컨트롤하는 뒷면 캐릭터를 선택하세요." : "설치할 내 방송 슬롯을 선택하세요." };
     } else {
       byId("zone-title").textContent = "콘텐츠 사용";
       byId("zone-cards").innerHTML = `<p>‘${card.name}’을 사용하시겠습니까?</p><button class="primary" data-confirm-content="${source.index}">사용</button>`;
@@ -411,7 +411,8 @@ function updateContentChoice() {
     const accept = flip ? '<button class="primary" data-reaction="accept">플립 출연</button>'
       : choice.slots.map(({ id, x, y }) =>
         `<button class="primary" data-reaction="accept" data-reaction-slot="${id}">출연 (${x}, ${y})</button>`).join("");
-    byId("zone-cards").innerHTML = `<p>‘${card.name}’ · 시청자 ${format(choice.cost)}명</p>${accept}<button class="quiet" data-reaction="decline">휴식 존으로 보내기</button>`;
+    const decline = flip ? '<button class="quiet" data-reaction="decline">휴식 존으로 보내기</button>' : "";
+    byId("zone-cards").innerHTML = `<p>‘${card.name}’ · 시청자 ${format(choice.cost)}명</p>${accept}${decline}`;
     if (!byId("zone").open) byId("zone").showModal();
     return;
   }
