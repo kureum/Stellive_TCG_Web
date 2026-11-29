@@ -6,6 +6,7 @@
   <title>온라인 대전 검수 · Dreamers’ Stage</title>
   <link rel="stylesheet" href="/battle.css">
   <script defer src="/cards.js"></script>
+  <script defer src="/assets-index.js"></script>
   <script defer src="/deck-rules.js"></script>
   <script defer src="/online/online.js"></script>
   <style>
@@ -16,11 +17,24 @@
     .online-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
     .online-slots article,.online-slots button{min-width:0;padding:8px;overflow-wrap:anywhere;background:#242b47;border:1px solid #454b74;border-radius:5px}
     .online-stage button:disabled{opacity:.55}
+    .online-stage [hidden]{display:none}
+    .online-stage header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    #resume-list{display:flex;flex-wrap:wrap;gap:8px}
+    .online-modal{width:min(440px,calc(100vw - 32px));padding:28px;color:#eef3ff;background:#171b31;border:1px solid #566487;border-radius:16px}
+    .online-modal::backdrop{background:#070b17cc}
+    .online-modal footer{display:flex;gap:12px;justify-content:flex-end}
+    .online-result{text-align:center;box-shadow:0 0 64px color-mix(in srgb,var(--result-color) 24%,transparent)}
+    .online-result[open]{animation:result-enter 540ms cubic-bezier(.16,1,.3,1) both}
+    .online-result h2{margin:0;color:var(--result-color);font-size:clamp(3.5rem,12vw,6rem);line-height:1.15;letter-spacing:-.045em}
+    .online-result footer{justify-content:center}
+    @keyframes result-enter{from{opacity:0;transform:translateY(20px) scale(.9)}to{opacity:1;transform:none}}
+    @media(prefers-reduced-motion:reduce){.online-result[open]{animation:none}}
   </style>
 </head>
 <body>
 <main class="online-stage">
-  <h1>온라인 대전 검수</h1>
+  <header><h1>온라인 대전 검수</h1><button class="quiet" type="button" id="leave" hidden>로비로 나가기</button></header>
+  <div id="resume-list"></div>
   <form id="entry">
     <label>검수용 덱 <select id="deck"><option value="IDOL-STL04">아라하시 타비</option><option value="IDOL-STL10">아오쿠모 린</option></select></label>
     <button class="primary" type="button" id="create">방 만들기</button>
@@ -28,13 +42,32 @@
     <button class="quiet" type="submit">참가</button>
   </form>
   <p role="status" id="status"></p>
+  <p id="connection-status" hidden></p>
   <div id="match" hidden>
     <p>방 코드 <code id="room-id"></code></p>
     <section><h2>상대 방송 플랫폼</h2><p id="opponent-summary"></p><div id="opponent-slots" class="online-slots"></div></section>
     <section><h2>내 방송 플랫폼</h2><label id="broadcast-control">설치할 방송 카드 <select id="broadcast"></select></label><label id="appearance-control" hidden>출연할 캐릭터 <select id="appearance"></select></label>
+    <label id="movement-control" hidden>이동·합방할 캐릭터 <select id="movement"></select></label>
     <button class="primary" id="finish-action" type="button" hidden>패스</button><p id="self-summary"></p><div id="self-slots" class="online-slots"></div></section>
     <section><h2>내 손패</h2><ul id="hand-list"></ul></section>
+    <button class="quiet" id="show-collab" hidden>합방 결과 보기</button>
   </div>
 </main>
+<dialog id="online-collab" class="collab-window" aria-labelledby="online-collab-title">
+  <header><h2 id="online-collab-title">합방 결과</h2><button class="quiet" id="close-collab">닫기</button></header>
+  <div class="collab-stage" id="collab-stage"></div>
+  <div class="collab-followup" id="collab-followup"></div>
+</dialog>
+<dialog id="surrender-dialog" class="online-modal" aria-labelledby="surrender-title">
+  <h2 id="surrender-title">항복하시겠습니까?</h2>
+  <p>항복하면 이번 대전은 패배로 기록됩니다.</p>
+  <p role="status" id="surrender-status"></p>
+  <footer><button class="quiet" id="cancel-surrender">계속 대전</button><button class="primary" id="confirm-surrender">항복</button></footer>
+</dialog>
+<dialog id="match-result" class="online-modal online-result" aria-labelledby="result-title">
+  <h2 id="result-title" lang="en"></h2>
+  <p id="result-reason"></p>
+  <footer><button class="primary" id="return-to-lobby">로비로 돌아가기</button></footer>
+</dialog>
 </body>
 </html>

@@ -15,6 +15,7 @@ const files = new Map([
   ["/battle.css", ["battle.css", "text/css"]],
   ["/cards.js", ["cards.js", "text/javascript"]],
   ["/deck-rules.js", ["deck-rules.js", "text/javascript"]],
+  ["/assets-index.js", ["assets-index.js", "text/javascript"]],
 ]);
 
 function send(response, status, data) {
@@ -37,12 +38,19 @@ async function readBody(request) {
   }
 }
 
-function createMatchServer({ random } = {}) {
-  const store = createMatchStore(cards, random);
-  return createServer(async (request, response) => {
+function createMatchServer({ random, now } = {}) {
+  const store = createMatchStore(cards, random, now);
+  const server = createServer(async (request, response) => {
     try {
       const { pathname } = new URL(request.url, "http://localhost");
       const method = request.method;
+      if (method === "GET" && pathname === "/healthz") {
+        return send(response, 200, { status: "ok" });
+      }
+      if (method === "GET" && (pathname === "/" || pathname === "/online")) {
+        response.writeHead(302, { Location: "/online/", "Cache-Control": "no-store" });
+        return response.end();
+      }
       const token = request.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
       if (pathname === "/api/matches" && method === "POST") {
         return send(response, 201, store.create((await readBody(request))?.deck));
@@ -53,6 +61,17 @@ function createMatchServer({ random } = {}) {
         if (!action && method === "GET") return send(response, 200, store.state(id, token));
         if (action === "join" && method === "POST") return send(response, 200, store.join(id, (await readBody(request))?.deck));
         if (action === "actions" && method === "POST") return send(response, 200, store.act(id, token, await readBody(request)));
+      }
+      if (method === "GET" && /^\/assets\/(?:[A-Z]+-[A-Z0-9]+|Card_Backside)\.webp$/.test(pathname)) {
+        let image;
+        try {
+          image = readFileSync(resolve(dist, "." + pathname));
+        } catch (error) {
+          if (error.code === "ENOENT") return send(response, 404, { error: "not_found" });
+          throw error;
+        }
+        response.writeHead(200, { "Content-Type": "image/webp", "Cache-Control": "public, max-age=3600" });
+        return response.end(image);
       }
       if (method === "GET" && files.has(pathname)) {
         const [file, type] = files.get(pathname);
@@ -65,10 +84,21 @@ function createMatchServer({ random } = {}) {
       if (!response.headersSent) send(response, error.status ?? 500, { error: error instanceof MatchError ? error.message : "internal_error" });
     }
   });
+  server.on("listening", () => {
+    const timer = setInterval(store.sweep, 1_000);
+    timer.unref();
+    server.once("close", () => clearInterval(timer));
+  });
+  return server;
 }
 
 if (require.main === module) {
-  const port = Number(process.env.STELLIVE_PORT ?? 3000);
-  createMatchServer().listen(port, "127.0.0.1", () => console.log(`http://127.0.0.1:${port}/online/`));
+  const port = Number(process.env.PORT ?? process.env.STELLIVE_PORT ?? 3000);
+  const host = process.env.STELLIVE_HOST ?? (process.env.PORT ? "0.0.0.0" : "127.0.0.1");
+  const server = createMatchServer();
+  server.listen(port, host, () => console.log(`Stellive match server listening on ${host}:${server.address().port}`));
+  for (const signal of ["SIGTERM", "SIGINT"]) {
+    process.once(signal, () => server.close());
+  }
 }
 module.exports = { createMatchServer };

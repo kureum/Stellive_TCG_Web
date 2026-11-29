@@ -19,8 +19,8 @@ function deck(id) {
   return [id, ...repeat(catalog.broadcasts, 9), ...repeat([...catalog.characters, ...catalog.contents], 40)];
 }
 
-test("two independent HTTP sessions share setup and turns without receiving each other's private state", async (t) => {
-  const server = createMatchServer({ random: () => 0.999 }).listen(0, "127.0.0.1");
+async function connect(t, now) {
+  const server = createMatchServer({ random: () => 0.999, now }).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -33,6 +33,15 @@ test("two independent HTTP sessions share setup and turns without receiving each
     assert.equal(response.status, status);
     return response.json();
   }
+  return { base, root, call };
+}
+
+test("two independent HTTP sessions share setup and turns without receiving each other's private state", async (t) => {
+  const { base, root, call } = await connect(t);
+  const entry = await fetch(base + "/", { redirect: "manual" });
+  assert.equal(entry.status, 302);
+  assert.equal(entry.headers.get("location"), "/online/");
+  assert.deepEqual(await call("/healthz"), { status: "ok" });
   assert.match(await (await fetch(base + "/online/")).text(), /온라인 대전 검수/);
   await call(root, { data: { deck: [] }, status: 400 });
   const a = await call(root, { data: { deck: deck("IDOL-STL04") }, status: 201 });
@@ -151,4 +160,159 @@ test("two independent HTTP sessions share setup and turns without receiving each
   assert.ok(frontObserver.participants.flatMap((participant) => participant.slots)
     .some((slot) => slot.character?.instanceId === front.cardInstanceId && !slot.character.faceDown));
 
+});
+
+test("movement and collab stay authoritative across follow-up, replay, reconnect and victory", async (t) => {
+  const { root, call } = await connect(t);
+  function openingDeck(id, preferred) {
+    const ids = deck(id);
+    for (const cardId of preferred) {
+      const index = ids.indexOf(cardId, 10);
+      if (index !== -1) ids.splice(index, 1);
+      else ids.pop();
+    }
+    ids.splice(10, 0, ...preferred);
+    return ids;
+  }
+  const a = await call(root, { data: { deck: openingDeck("IDOL-STL04", ["CHTR-PST002", "CNTS-STR008"]) }, status: 201 });
+  const path = root + "/" + a.state.matchId;
+  const b = await call(path + "/join", { data: { deck: openingDeck("IDOL-STL10", ["CHTR-PST005", "CNTS-STR008"]) } });
+  const seats = { [a.state.selfId]: a, [b.state.selfId]: b };
+  const get = (seat) => call(path, { token: seat.token });
+  let state = b.state;
+  const act = async (seat, type, fields = {}, status = 200, requestId = randomUUID(), version = state.version) => {
+    const result = await call(path + "/actions", { token: seat.token, data: { requestId, version, type, ...fields }, status });
+    if (status === 200) state = result.state;
+    return result;
+  };
+  while (state.phase === "setup") {
+    const seat = seats[state.actorId];
+    const own = await get(seat);
+    await act(seat, "installBroadcast", {
+      cardInstanceId: own.private.broadcasts[0].instanceId, slotId: own.private.installationSlots[0],
+    });
+  }
+  const participant = (snapshot, seat) => snapshot.participants.find((entry) => entry.id === seat.state.selfId);
+  const slot = (seat, x, y) => participant(state, seat).slots.find((entry) => entry.x === x && entry.y === y).id;
+  const centerA = slot(a, 2, 2), leftA = slot(a, 1, 2), centerB = slot(b, 2, 2);
+  const finish = () => act(seats[state.actorId], "finishAction");
+  while (state.turn < 3) await finish();
+
+  async function appear(seat, cardId, slotId) {
+    const own = await get(seat);
+    const picked = own.private.hand.find((card) => card.cardId === cardId);
+    assert.ok(picked);
+    await act(seat, "appearFaceUp", { cardInstanceId: picked.instanceId, slotId });
+    await finish();
+    return picked.instanceId;
+  }
+  const attacker = await appear(b, "CHTR-PST005", centerB);
+  const defender = await appear(a, "CHTR-PST002", leftA);
+  while (state.turn < 4) await finish();
+  await finish();
+  await act(b, "move", { sourceSlotId: leftA, slotId: centerA }, 409);
+  await act(a, "move", { sourceSlotId: centerB, slotId: centerA }, 422);
+  await act(a, "move", { sourceSlotId: leftA, slotId: centerA });
+  const moved = await get(b);
+  assert.deepEqual(moved.lastMove, state.lastMove);
+  assert.equal(participant(moved, a).slots.find((entry) => entry.id === centerA).character.instanceId, defender);
+  await finish();
+  await act(b, "collab", { sourceSlotId: centerB, slotId: centerA });
+  assert.equal(state.lastCollab.cards[0].instanceId, attacker);
+  assert.equal(state.lastCollab.cards[1].instanceId, defender);
+  assert.equal(state.lastCollab.counter, true);
+  assert.deepEqual(state.lastCollab.after, [1, 1]);
+  const waiting = await get(a);
+  assert.deepEqual(waiting.lastCollab, state.lastCollab);
+  assert.equal(waiting.selectionPlayerId, b.state.selfId);
+  assert.deepEqual(waiting.private.collabChoices, []);
+  assert.equal(waiting.private.finishAction, null);
+  const chosen = state.private.collabChoices[0];
+  assert.ok(chosen);
+  assert.ok(!JSON.stringify(waiting).includes(chosen.instanceId));
+  await act(a, "useCollabContent", { cardInstanceId: chosen.instanceId }, 409);
+  await act(b, "finishAction", {}, 409);
+  const costBefore = participant(state, b).viewers;
+  const requestId = randomUUID();
+  const version = state.version;
+  const used = await act(b, "useCollabContent", { cardInstanceId: chosen.instanceId }, 200, requestId, version);
+  const replay = await act(b, "useCollabContent", { cardInstanceId: chosen.instanceId }, 200, requestId, version);
+  assert.equal(replay.appliedVersion, used.appliedVersion);
+  assert.equal(participant(replay.state, b).viewers, costBefore - 5000);
+  assert.equal(participant(replay.state, b).rest.filter((card) => card.instanceId === chosen.instanceId).length, 1);
+  assert.equal((await get(b)).version, used.appliedVersion);
+  assert.equal(state.selectionPlayerId, a.state.selfId);
+  await act(a, "skipCollabContent");
+  assert.equal(state.selectionPlayerId, null);
+
+  for (let i = 0; i < 120 && state.phase !== "finished"; i++) await finish();
+  assert.equal(state.phase, "finished");
+  assert.ok(participant(state, b).viewers >= 100000 || participant(state, a).viewers >= 100000);
+  const final = await get(a);
+  assert.equal(final.winnerId, state.winnerId);
+  assert.deepEqual(final.participants, state.participants);
+  await act(seats[state.actorId], "finishAction", {}, 409);
+});
+
+test("disconnect pauses setup, reconnect restores it and the grace deadline settles the match once", async (t) => {
+  let time = 0;
+  const { root, call } = await connect(t, () => time);
+  const a = await call(root, { data: { deck: deck("IDOL-STL04") }, status: 201 });
+  const path = `${root}/${a.state.matchId}`;
+  const b = await call(path + "/join", { data: { deck: deck("IDOL-STL10") } });
+  const get = (seat) => call(path, { token: seat.token });
+  time = 7_999;
+  const before = await get(b);
+  const install = {
+    requestId: randomUUID(), version: before.version, type: "installBroadcast",
+    slotId: before.private.installationSlots[0], cardInstanceId: before.private.broadcasts[0].instanceId,
+  };
+  time = 8_000;
+  const paused = await get(b);
+  assert.deepEqual(paused.disconnected, [{ playerId: a.state.selfId, deadline: 68_000 }]);
+  assert.deepEqual(paused.private.installationSlots, []);
+  const rejected = await call(path + "/actions", {
+    token: b.token, data: { ...install, version: paused.version }, status: 409,
+  });
+  assert.equal(rejected.error, "match_paused");
+  time = 67_999;
+  await get(b);
+  const resumed = await get(a);
+  assert.deepEqual(resumed.disconnected, []);
+  const restored = await get(b);
+  assert.equal(restored.actorId, before.actorId);
+  assert.deepEqual(restored.private.installationSlots, before.private.installationSlots);
+  const played = await call(path + "/actions", { token: b.token, data: { ...install, version: restored.version } });
+  assert.equal(played.state.actorId, a.state.selfId);
+  time = 75_999;
+  assert.equal((await get(b)).disconnected[0].deadline, 135_999);
+  time = 135_998;
+  assert.equal((await get(b)).phase, "setup");
+  time = 135_999;
+  const late = await get(a);
+  assert.equal(late.phase, "finished");
+  assert.equal(late.endReason, "disconnect");
+  assert.equal(late.winnerId, b.state.selfId);
+  assert.equal((await get(b)).version, late.version);
+});
+
+test("surrender works outside one's turn and returns one shared final result", async (t) => {
+  const { root, call } = await connect(t);
+  const a = await call(root, { data: { deck: deck("IDOL-STL04") }, status: 201 });
+  const path = `${root}/${a.state.matchId}`;
+  const b = await call(path + "/join", { data: { deck: deck("IDOL-STL10") } });
+  assert.equal(b.state.actorId, b.state.selfId);
+  const data = { requestId: randomUUID(), version: b.state.version, type: "surrender" };
+  const result = await call(path + "/actions", { token: a.token, data });
+  assert.equal(result.state.phase, "finished");
+  assert.equal(result.state.endReason, "surrender");
+  assert.equal(result.state.winnerId, b.state.selfId);
+  assert.deepEqual(result.state.private.installationSlots, []);
+  const replay = await call(path + "/actions", { token: a.token, data });
+  assert.equal(replay.appliedVersion, result.appliedVersion);
+  const opponent = await call(path, { token: b.token });
+  assert.equal(opponent.winnerId, result.state.winnerId);
+  await call(path + "/actions", {
+    token: b.token, data: { ...data, version: opponent.version, requestId: randomUUID() }, status: 409,
+  });
 });
