@@ -37,8 +37,8 @@ async function readBody(request) {
   }
 }
 
-function createMatchServer() {
-  const store = createMatchStore(cards);
+function createMatchServer({ random } = {}) {
+  const store = createMatchStore(cards, random);
   return createServer(async (request, response) => {
     try {
       const { pathname } = new URL(request.url, "http://localhost");

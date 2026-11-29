@@ -19,8 +19,8 @@ function deck(id) {
   return [id, ...repeat(catalog.broadcasts, 9), ...repeat([...catalog.characters, ...catalog.contents], 40)];
 }
 
-test("two independent HTTP sessions share setup without receiving each other's private state", async (t) => {
-  const server = createMatchServer().listen(0, "127.0.0.1");
+test("two independent HTTP sessions share setup and turns without receiving each other's private state", async (t) => {
+  const server = createMatchServer({ random: () => 0.999 }).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -33,7 +33,7 @@ test("two independent HTTP sessions share setup without receiving each other's p
     assert.equal(response.status, status);
     return response.json();
   }
-  assert.match(await (await fetch(base + "/online/")).text(), /온라인 방송 설치 검수/);
+  assert.match(await (await fetch(base + "/online/")).text(), /온라인 대전 검수/);
   await call(root, { data: { deck: [] }, status: 400 });
   const a = await call(root, { data: { deck: deck("IDOL-STL04") }, status: 201 });
   assert.equal(a.state.phase, "waiting");
@@ -89,4 +89,66 @@ test("two independent HTTP sessions share setup without receiving each other's p
   assert.equal(count, 11);
   assert.equal(current.phase, "main");
   assert.equal((await call(path, { token: a.token })).version, current.version);
+  const snapshot = (seat) => call(path, { token: seat.token });
+  const submit = (seat, type, version, fields = {}, status = 200) =>
+    call(path + "/actions", { token: seat.token, data: { requestId: randomUUID(), type, version, ...fields }, status });
+  const lead = current.actorId === left.selfId ? a : b;
+  const follower = lead === a ? b : a;
+  const opening = await snapshot(lead);
+  const { cardInstanceId, slotId } = opening.private.appearances.find((choice) => choice.faceDown);
+  const slotIn = (state) => state.participants.flatMap((participant) => participant.slots).find((slot) => slot.id === slotId);
+  await submit(follower, "appearFaceDown", opening.version, { cardInstanceId, slotId }, 409);
+  await submit(lead, "appearFaceUp", opening.version, { cardInstanceId, slotId }, 422);
+  const hidden = (await submit(lead, "appearFaceDown", opening.version, { cardInstanceId, slotId })).state;
+  assert.equal(hidden.private.finishAction, "end");
+  assert.equal(hidden.private.hand.length, 4);
+  assert.deepEqual(hidden.private.faceDown[0].card.instanceId, cardInstanceId);
+  const observer = await snapshot(follower);
+  assert.deepEqual(observer.participants, hidden.participants);
+  assert.deepEqual(slotIn(observer).character, { faceDown: true });
+  assert.ok(!JSON.stringify(observer).includes(cardInstanceId));
+  await submit(lead, "flipAppearance", hidden.version, { slotId }, 422);
+  const afterEnd = (await submit(lead, "finishAction", hidden.version)).state;
+  assert.equal(afterEnd.turn, 1);
+  const afterPass = (await submit(follower, "finishAction", afterEnd.version)).state;
+  assert.equal(afterPass.turn, 1);
+  await submit(lead, "flipAppearance", afterPass.version, { slotId }, 422);
+  const prep = (await submit(lead, "finishAction", afterPass.version)).state;
+  const followerPrep = await snapshot(follower);
+  assert.equal(prep.turn, 2);
+  assert.equal(prep.private.hand.length, 5);
+  assert.equal(followerPrep.private.hand.length, 6);
+  assert.deepEqual(prep.participants, followerPrep.participants);
+  assert.ok(prep.participants.every((participant) => participant.viewers > 0 && participant.deckCount === 34));
+  assert.ok(prep.private.flipSlots.includes(slotId));
+  const reveal = (await submit(lead, "flipAppearance", prep.version, { slotId })).state;
+  const revealObserver = await snapshot(follower);
+  assert.equal(slotIn(revealObserver).character.instanceId, cardInstanceId);
+  assert.equal(slotIn(revealObserver).character.faceDown, false);
+  assert.deepEqual(revealObserver.participants, reveal.participants);
+  const leadState = (state) => state.participants.find((participant) => participant.id === prep.selfId);
+  assert.equal(leadState(prep).viewers - leadState(reveal).viewers,
+    catalog.characters.find((card) => card.id === slotIn(reveal).character.cardId).appearCost);
+  await submit(lead, "finishAction", reveal.version);
+  let playable = await snapshot(follower);
+  // Some valid opening lists cannot pay until the next preparation phase.
+  for (let i = 0; i < 4 && !playable.private.appearances.some((choice) => !choice.faceDown); i++) {
+    const now = await snapshot(lead);
+    const first = now.actorId === now.selfId ? lead : follower;
+    await submit(first, "finishAction", now.version);
+    const second = first === lead ? follower : lead;
+    const next = await snapshot(second);
+    await submit(second, "finishAction", next.version);
+    playable = await snapshot(follower);
+  }
+  const front = playable.private.appearances.find((choice) => !choice.faceDown);
+  assert.ok(front);
+  const frontState = (await submit(follower, "appearFaceUp", playable.version, {
+    slotId: front.slotId, cardInstanceId: front.cardInstanceId,
+  })).state;
+  const frontObserver = await snapshot(lead);
+  assert.deepEqual(frontState.participants, frontObserver.participants);
+  assert.ok(frontObserver.participants.flatMap((participant) => participant.slots)
+    .some((slot) => slot.character?.instanceId === front.cardInstanceId && !slot.character.faceDown));
+
 });

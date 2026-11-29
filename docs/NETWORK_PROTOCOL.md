@@ -16,4 +16,6 @@
 
 - `POST /api/matches`, `POST /api/matches/{matchId}/join`은 검증할 카드 ID 배열을 받고 참가 토큰과 첫 스냅샷을 반환한다.
 - `GET /api/matches/{matchId}`는 Bearer 토큰으로 참가자별 상태를 반환한다.
-- `POST /api/matches/{matchId}/actions`는 현재 `installBroadcast`만 받는다. 요청 ID, 버전, 카드 인스턴스 ID와 슬롯 ID를 검증한다. 성공 응답에는 적용 버전과 호출자 기준 최신 상태가 들어간다.
+- `POST /api/matches/{matchId}/actions`는 `installBroadcast`, `appearFaceUp`, `appearFaceDown`, `flipAppearance`, `finishAction`을 받는다. 요청 ID, 버전, 카드 인스턴스 ID와 슬롯 ID를 검증한다. 성공 응답에는 적용 버전과 호출자 기준 최신 상태가 들어간다.
+
+방송 설치 이후 참가자별 투영에서 공개 슬롯 정보는 동일하다. 뒷면 캐릭터가 있는 슬롯에는 공개 표시만 담고, 카드 ID와 인스턴스 ID는 소유자의 비공개 상태에 제공한다. 플립 출연이 확정되면 양쪽에 공개한다. 같은 명령 경로에서 기존 엔진의 출연 조건과 비용, 행동 종료, 연속 패스 후 준비 단계를 적용한다.
