@@ -13,6 +13,7 @@ class BroadcastMatch {
     this.winner = null;
     this.afterCollab = null;
     this.contentChoice = null;
+    this.lastReaction = null;
     this.tiebreak = false;
     this.log = ["양쪽이 시작 손패를 5장씩 뽑았습니다. 방송 카드를 설치하세요."];
   }
@@ -330,6 +331,14 @@ class BroadcastMatch {
     if (ref === "content.removeAllLastingContentsOnBoard") {
       return this.allSlots().some((slot) => slot.content) ? "" : "설치된 지속형 콘텐츠가 없습니다.";
     }
+    if (ref === "content.forceOpponentFlipOrSack") {
+      const opponent = this.opponent(side);
+      return this.players[opponent].slots.includes(slot) && slot.guest?.side === opponent && slot.guest.faceDown
+        ? "" : "상대 방송의 뒷면 캐릭터를 선택하세요.";
+    }
+    if (ref === "content.forceOpponentSummonOrSackFromHand") {
+      return this.players[this.opponent(side)].hand.length ? "" : "상대 손패가 비어 있습니다.";
+    }
     if (ref === "content.drawThenDiscard") return "";
     if (ref === "content.returnUpToNFromRestToDeck") {
       return player.rest.length ? "" : "휴식 존에 덱으로 되돌릴 카드가 없습니다.";
@@ -348,7 +357,23 @@ class BroadcastMatch {
       slot.content = { card, side };
     } else {
       player.rest.push(card);
-      if (ref === "content.redrawIfBehindAndUniverseOnly") {
+      if (ref === "content.forceOpponentFlipOrSack") {
+        const opponent = this.opponent(side);
+        const cost = slot.guest.card.appearCost * 2;
+        this.contentChoice = { side: opponent, kind: "forcedFlip", slot, cost };
+        if (this.players[opponent].viewers < cost) this.resolveReaction(opponent, false);
+      } else if (ref === "content.forceOpponentSummonOrSackFromHand") {
+        const opponent = this.opponent(side);
+        const rival = this.players[opponent];
+        const selected = rival.hand[Math.floor(this.random() * rival.hand.length)];
+        this.lastReaction = { kind: "forcedSummon", card: selected, outcome: "revealed" };
+        if (selected.kind === "Character") {
+          const slots = rival.slots.filter((candidate) => candidate.broadcast && !candidate.guest);
+          const cost = selected.appearCost * 2;
+          this.contentChoice = { side: opponent, kind: "forcedSummon", card: selected, cost, slots };
+          if (!slots.length || rival.viewers < cost) this.resolveReaction(opponent, false);
+        }
+      } else if (ref === "content.redrawIfBehindAndUniverseOnly") {
         const count = player.hand.length;
         player.main.push(...player.hand.splice(0));
         this.shuffle(player.main);
@@ -379,7 +404,7 @@ class BroadcastMatch {
 
   contentCandidates(side) {
     const choice = this.contentChoice;
-    if (!choice || choice.side !== side) return [];
+    if (!choice || choice.side !== side || !["discard", "return"].includes(choice.kind)) return [];
     const player = this.players[side];
     return choice.kind === "discard" ? player.hand : player.rest.slice(0, choice.eligible);
   }
@@ -402,6 +427,36 @@ class BroadcastMatch {
     choice.remaining--;
     if (choice.remaining === 0 || !this.contentCandidates(side).length) this.contentChoice = null;
     else if (choice.kind === "return" && choice.eligible === 1) this.chooseContentCard(side, 0);
+    return true;
+  }
+
+  resolveReaction(side, accept, slot) {
+    const choice = this.contentChoice;
+    if (!choice || choice.side !== side || !["forcedFlip", "forcedSummon"].includes(choice.kind)) return false;
+    const player = this.players[side];
+    const flip = choice.kind === "forcedFlip";
+    if (accept && (player.viewers < choice.cost || (!flip && !choice.slots.includes(slot)))) return false;
+    const card = flip ? choice.slot.guest.card : choice.card;
+    if (flip) {
+      if (accept) {
+        player.viewers -= choice.cost;
+        Object.assign(choice.slot.guest, { faceDown: false, appeared: this.turn, moved: 0 });
+      } else {
+        this.retire(choice.slot);
+      }
+    } else {
+      player.hand.splice(player.hand.indexOf(card), 1);
+      if (accept) {
+        player.viewers -= choice.cost;
+        const locked = this.effect(slot.broadcast, "broadcast.always.disableIdolActiveAndLockMoveOnEnter").lockMoveOnEnterUntilNextTurn;
+        slot.guest = { card, side, appeared: this.turn, moved: 0, lockedUntil: locked ? this.turn + 1 : 0, faceDown: false };
+      } else {
+        player.rest.push(card);
+      }
+    }
+    this.contentChoice = null;
+    this.lastReaction = { kind: choice.kind, card, outcome: accept ? "appeared" : "rest" };
+    this.resolveVictory();
     return true;
   }
 
@@ -428,6 +483,7 @@ class BroadcastMatch {
     if (!source.guest || source.guest.side !== side || source.guest.faceDown) return "내 앞면 캐릭터의 효과만 사용할 수 있습니다.";
     const effect = this.effect(source.guest.card, "character.active.adjacentHpDownAndTensionUpForTag");
     if (!effect.tag) return "사용 가능한 효과가 없거나 웹 이식 중입니다.";
+    if (player.viewers < (source.guest.card.activeCost ?? 0)) return "효과에 필요한 시청자가 부족합니다.";
     if (source.guest.activeUsedTurn === this.turn) return "이번 턴에 효과를 이미 사용했습니다.";
     const platform = Object.values(this.players).find((player) => player.slots.includes(source));
     if (!platform?.slots.includes(target) || !this.adjacent(source, target) ||
@@ -437,8 +493,13 @@ class BroadcastMatch {
     return "";
   }
 
+  effectTargets(side, source) {
+    return this.allSlots().filter((slot) => !this.effectError(side, source, slot));
+  }
+
   useEffect(side, source, target) {
-    if (this.effectError(side, source, target)) return false;
+    const targets = source ? this.effectTargets(side, source) : [target];
+    if (!targets.length || (!source && this.effectError(side, source, target))) return false;
     if (source === null) {
       const player = this.players[side];
       player.viewers -= player.idol.activeCost;
@@ -447,11 +508,14 @@ class BroadcastMatch {
       this.log.unshift(`‘${player.idol.name}’ 효과 · ‘${target.guest.card.name}’ 체력 완전 회복.`);
     } else {
       const effect = this.effect(source.guest.card, "character.active.adjacentHpDownAndTensionUpForTag");
+      this.players[side].viewers -= source.guest.card.activeCost ?? 0;
       source.guest.activeUsedTurn = this.turn;
-      target.guest.hp = Math.max(0, this.rawHp(target) - effect.hp);
-      target.guest.tensionDelta = (target.guest.tensionDelta ?? 0) + effect.tensionDelta;
-      this.log.unshift(`‘${source.guest.card.name}’ 효과 · ‘${target.guest.card.name}’ 체력 감소, 합방 텐션 증가.`);
-      if (this.hp(target) <= 0) this.retire(target);
+      for (const adjacent of targets) {
+        adjacent.guest.hp = Math.max(0, this.rawHp(adjacent) - Math.abs(effect.hp));
+        adjacent.guest.tensionDelta = (adjacent.guest.tensionDelta ?? 0) + effect.tensionDelta;
+        this.log.unshift(`‘${source.guest.card.name}’ 효과 · ‘${adjacent.guest.card.name}’ 체력 감소, 합방 텐션 증가.`);
+        if (this.hp(adjacent) <= 0) this.retire(adjacent);
+      }
     }
     this.usedAction = true;
     this.resolveVictory();

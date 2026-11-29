@@ -12,7 +12,7 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `broadcast.always.prepViewersAndHealBonus` | Always | BRST-STL010 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `broadcast.always.prepViewersAndOccupantHpDelta` | Always | BRST-STL004 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `broadcast.always.taggedOccupantPrepViewersBonus` | Always | BRST-STL007 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
-| `character.active.adjacentHpDownAndTensionUpForTag` | CharacterActive | CHTR-PST002 | AutoPublicMultiTargetDelta / A | Unity 구현은 인접 유효 대상 일괄 처리. 기존 웹의 단일 선택과 차이가 있어 온라인 연결 보류. |
+| `character.active.adjacentHpDownAndTensionUpForTag` | CharacterActive | CHTR-PST002 | AutoPublicMultiTargetDelta / A | Unity 기준 인접 앞면 #타비 전체 처리 · 복수 대상 및 비용 자동 검증. |
 | `character.active.adjacentOppCollabTensionDeltaThisTurn` | CharacterActive | CHTR-STR007 | PersistentStatus / D | NOT_STARTED |
 | `character.active.discardOneThenFetchContentByTagFromDeck` | CharacterActive | CHTR-STR008 | PrivateSelection / C | NOT_STARTED |
 | `character.active.forceBattleTargetAnywhere` | CharacterActive | CHTR-STR009 | PublicSelectionAutoSingle / B | NOT_STARTED |
@@ -32,8 +32,8 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `content.collabClicheSpendBuffRefund` | PreCollab | CNTS-STR014 | ManualTriggerCandidate / F | NOT_STARTED |
 | `content.drawThenDiscard` | Content | CNTS-STR012 | PrivateSelection / C | 온라인 검증 · 선택권자 전용 후보, 새로고침 후 선택 재개 |
 | `content.forbidOpponentAttackUntilNextTurn` | PostCollab | CNTS-STR013 | PersistentStatus / D | INTEGRATED (로컬) |
-| `content.forceOpponentFlipOrSack` | Content | CNTS-STR007 | OpponentChoiceSelection / F | NOT_STARTED |
-| `content.forceOpponentSummonOrSackFromHand` | Content | CNTS-STR011 | PrivateSelection / C | NOT_STARTED |
+| `content.forceOpponentFlipOrSack` | Content | CNTS-STR007 | OpponentChoiceSelection / F | 온라인 검증 · 상대 전용 비용·응답, 거절, 재접속, 중복 요청. |
+| `content.forceOpponentSummonOrSackFromHand` | Content | CNTS-STR011 | PrivateSelection / C | 온라인 명령 연결 · 무작위 공개, 출연, 휴식 존 엔진 검증. 문구와 Unity 선택 규칙 확인 필요. |
 | `content.invertNegativeAmountForTagThisTurn` | Content | CNTS-STR001 | PersistentStatus / D | NOT_STARTED |
 | `content.lasting.buffTagTensionAndHp` | Content | CNTS-STR015 | PersistentStatus / D | 온라인 HTTP 검증 · 슬롯 설치 및 #린 체력 보정 |
 | `content.lockBroadcastIdNoMoveNoKOUntilNextEnd` | Content | CNTS-STR003 | PersistentStatus / D | NOT_STARTED |

@@ -418,3 +418,147 @@ test("online card effects preserve choice privacy and apply lasting cards and ac
   assert.equal(state.contentSelectionPlayerId, null);
   assert.equal(state.private.finishAction, "end");
 });
+
+test("forced flip keeps the hidden identity private until the defender resolves it", async (t) => {
+  let clock = 0;
+  const { root, call } = await connect(t, () => clock);
+  const a = await call(root, { data: { deck: openingDeck("IDOL-STL04", ["CNTS-STR007", "CNTS-STR007"]) }, status: 201 });
+  const path = root + "/" + a.state.matchId;
+  const b = await call(path + "/join", { data: { deck: openingDeck("IDOL-STL10", ["CHTR-PST005", "CHTR-STR010"]) } });
+  const seats = { [a.state.selfId]: a, [b.state.selfId]: b };
+  const get = (seat) => call(path, { token: seat.token });
+  let state = b.state;
+  async function act(seat, type, fields = {}, status = 200, requestId = randomUUID(), version = state.version) {
+    const result = await call(path + "/actions", { token: seat.token, data: { requestId, version, type, ...fields }, status });
+    if (status === 200) state = result.state;
+    return result;
+  }
+  while (state.phase === "setup") {
+    const seat = seats[state.actorId];
+    const { private: own } = await get(seat);
+    await act(seat, "installBroadcast", {
+      cardInstanceId: own.broadcasts[0].instanceId, slotId: own.installationSlots[0],
+    });
+  }
+  const finish = () => act(seats[state.actorId], "finishAction");
+  for (let i = 0; i < 12 && state.turn < 4; i++) await finish();
+  assert.equal(state.turn, 4);
+  for (const [cardId, response] of [["CHTR-PST005", "acceptReaction"], ["CHTR-STR010", "declineReaction"]]) {
+    state = await get(b);
+    const hidden = state.private.hand.find((card) => card.cardId === cardId);
+    const { slotId } = state.private.appearances.find((choice) => choice.cardInstanceId === hidden.instanceId && choice.faceDown);
+    await act(b, "appearFaceDown", { cardInstanceId: hidden.instanceId, slotId });
+    await finish();
+    state = await get(a);
+    const content = state.private.hand.find((card) => card.cardId === "CNTS-STR007");
+    assert.ok(state.private.contentActions.some((action) => action.cardInstanceId === content.instanceId && action.slotId === slotId));
+    const before = state.participants.find(({ id }) => id === b.state.selfId).viewers;
+    await act(a, "useContent", { cardInstanceId: content.instanceId, slotId });
+    assert.equal(state.actorId, a.state.selfId);
+    assert.equal(state.contentSelectionPlayerId, b.state.selfId);
+    assert.equal(state.private.contentChoice, null);
+    assert.ok(!JSON.stringify(state).includes(hidden.instanceId));
+    await act(a, "acceptReaction", {}, 409);
+    await act(a, "finishAction", {}, 409);
+    state = await get(b);
+    assert.equal(state.private.contentChoice.card.instanceId, hidden.instanceId);
+    if (response === "acceptReaction") {
+      clock = 8000;
+      state = await get(a);
+      assert.equal(state.disconnected[0].playerId, b.state.selfId);
+      state = await get(b);
+      assert.equal(state.private.contentChoice.card.instanceId, hidden.instanceId);
+    }
+    const requestId = randomUUID();
+    const baseVersion = state.version;
+    const result = await act(b, response, {}, 200, requestId, baseVersion);
+    const replay = await act(b, response, {}, 200, requestId, baseVersion);
+    assert.equal(replay.appliedVersion, result.appliedVersion);
+    const rival = state.participants.find(({ id }) => id === b.state.selfId);
+    const slot = rival.slots.find(({ id }) => id === slotId);
+    assert.equal(state.contentSelectionPlayerId, null);
+    if (response === "acceptReaction") {
+      assert.equal(slot.character.instanceId, hidden.instanceId);
+      assert.equal(rival.viewers, before - 10000);
+      assert.equal(state.lastReaction.outcome, "appeared");
+    } else {
+      assert.equal(slot.character, null);
+      assert.equal(rival.rest.filter((card) => card.instanceId === hidden.instanceId).length, 1);
+      assert.equal(state.lastReaction.outcome, "rest");
+    }
+    const observed = await get(a);
+    assert.deepEqual(observed.lastReaction, state.lastReaction);
+    assert.deepEqual(observed.participants, state.participants);
+    await finish();
+    while (state.turn < 6 && response === "acceptReaction") await finish();
+  }
+});
+
+test("forced hand reveal chooses once and keeps payment tied to a valid defender slot", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const rin = rules.inspect(deck("IDOL-STL10"), cards).groups;
+  const tabi = rules.inspect(deck("IDOL-STL04"), cards).groups;
+  for (const [id, viewers, accept, outcome] of [
+    ["CNTS-STR007", 12000, false, "revealed"],
+    ["CHTR-PST002", 11999, false, "rest"],
+    ["CHTR-PST002", 12000, true, "appeared"],
+    ["CHTR-PST002", 12000, false, "rest"],
+  ]) {
+    const match = new BroadcastMatch(rin, tabi, () => 0);
+    const chosen = cards.get(id);
+    const target = match.players.enemy.slots[0];
+    target.broadcast = tabi.Broadcast[0];
+    match.phase = "main";
+    match.players.player.hand = [cards.get("CNTS-STR011")];
+    match.players.player.viewers = 13000;
+    match.players.enemy.hand = [chosen, tabi.Main[0]];
+    match.players.enemy.viewers = viewers;
+    assert.equal(match.useContent("player", 0), true);
+    const pending = match.contentChoice;
+    if (pending) {
+      assert.equal(match.finishAction("player"), false);
+      assert.equal(match.resolveReaction("player", accept, target), false);
+      assert.equal(match.resolveReaction("enemy", true, match.players.player.slots[0]), false);
+      assert.equal(match.resolveReaction("enemy", accept, accept ? target : undefined), true);
+    }
+    assert.equal(match.lastReaction.card, chosen);
+    assert.equal(match.lastReaction.outcome, outcome);
+    assert.equal(match.players.enemy.viewers, viewers - (accept ? 12000 : 0));
+    assert.equal(target.guest?.card, accept ? chosen : undefined);
+    assert.equal(match.players.enemy.rest.includes(chosen), outcome === "rest");
+    assert.equal(match.players.enemy.hand.includes(chosen), outcome === "revealed");
+  }
+});
+
+test("Tabi's adjacent active effect applies to all eligible face-up neighbors", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const tabi = rules.inspect(deck("IDOL-STL04"), cards).groups;
+  const match = new BroadcastMatch(tabi, tabi, () => 0);
+  match.phase = "main";
+  const occupy = (x, y, card, faceDown = false) => {
+    const slot = match.slot("player", x, y);
+    slot.broadcast = cards.get("BRST-STL001");
+    slot.guest = { card: cards.get(card), side: "player", faceDown };
+    return slot;
+  };
+  const source = occupy(2, 2, "CHTR-PST002");
+  const left = occupy(1, 2, "CHTR-STR004");
+  const right = occupy(3, 2, "CHTR-STR004");
+  const hidden = occupy(2, 1, "CHTR-STR004", true);
+  const distant = occupy(1, 1, "CHTR-STR004");
+  match.players.player.viewers = 3999;
+  assert.equal(match.useEffect("player", source), false);
+  match.players.player.viewers = 8000;
+  assert.deepEqual(match.effectTargets("player", source), [left, right]);
+  assert.equal(match.useEffect("player", source), true);
+  assert.equal(match.players.player.viewers, 4000);
+  for (const slot of [left, right]) {
+    assert.equal(match.hp(slot), 1);
+    assert.equal(slot.guest.tensionDelta, 2);
+  }
+  for (const slot of [hidden, distant]) assert.equal(match.hp(slot), 3);
+  match.usedAction = false;
+  assert.equal(match.useEffect("player", source), false);
+});
