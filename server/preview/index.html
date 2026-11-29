@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>온라인 방송 설치 검수 · Dreamers’ Stage</title>
+  <link rel="stylesheet" href="/battle.css">
+  <script defer src="/cards.js"></script>
+  <script defer src="/deck-rules.js"></script>
+  <script defer src="/online/online.js"></script>
+  <style>
+    .online-stage{display:block;max-width:760px;padding:24px}
+    .online-stage section{background:#171b31;border:1px solid #393d5d;border-radius:10px;padding:16px;margin-block:12px}
+    .online-stage form,.online-stage fieldset{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:12px 0}
+    .online-stage input,.online-stage select{font:inherit;padding:8px;background:#101426;border:1px solid #4b5474;border-radius:5px}
+    .online-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+    .online-slots span,.online-slots button{min-width:0;padding:8px;overflow-wrap:anywhere;background:#242b47;border:1px solid #454b74;border-radius:5px}
+    .online-stage button:disabled{opacity:.55}
+  </style>
+</head>
+<body>
+<main class="online-stage">
+  <h1>온라인 방송 설치 검수</h1>
+  <form id="entry">
+    <label>검수용 덱 <select id="deck"><option value="IDOL-STL04">아라하시 타비</option><option value="IDOL-STL10">아오쿠모 린</option></select></label>
+    <button class="primary" type="button" id="create">방 만들기</button>
+    <label>방 코드 <input id="match-code" required pattern="[A-Za-z0-9_-]+" maxlength="32"></label>
+    <button class="quiet" type="submit">참가</button>
+  </form>
+  <p role="status" id="status"></p>
+  <div id="match" hidden>
+    <p>방 코드 <code id="room-id"></code></p>
+    <section><h2>상대 방송 플랫폼</h2><p id="opponent-summary"></p><div id="opponent-slots" class="online-slots"></div></section>
+    <section><h2>내 방송 플랫폼</h2><label>설치할 방송 카드 <select id="broadcast"></select></label><p id="self-summary"></p><div id="self-slots" class="online-slots"></div></section>
+    <section><h2>내 손패</h2><ul id="hand-list"></ul></section>
+  </div>
+</main>
+</body>
+</html>

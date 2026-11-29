@@ -515,3 +515,5 @@ class BroadcastMatch {
     this.log.unshift(this.winner === "player" ? "승리했습니다." : "상대가 승리했습니다.");
   }
 }
+
+if (typeof module !== "undefined" && module.exports) module.exports = BroadcastMatch;

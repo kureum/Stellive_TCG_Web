@@ -41,3 +41,5 @@ const deckRules = (() => {
   }
   return { limits, names, key, groupOf, compatible, readPresets, inspect };
 })();
+
+if (typeof module !== "undefined" && module.exports) module.exports = deckRules;
