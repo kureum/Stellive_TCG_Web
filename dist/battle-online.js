@@ -47,7 +47,14 @@ function projectOnlineBattle(state, cards) {
     hp: (slot) => slot.guest.hp,
     tension: (slot) => slot.guest.tension,
     canInstall: (side, slot) => side === "player" && available.installationSlots.includes(slot?.id),
-    actionReady: (side) => side === "player" && Boolean(available.finishAction),
+    actionReady: (side) => side === "player" && available.finishAction === "pass",
+    allSlots: () => [...positions.values()].map(({ slot }) => slot),
+    contentError: (side, index, slot) => side === "player" && available.contentActions.some((option) =>
+      option.cardInstanceId === available.hand[index]?.instanceId && option.slotId === (slot?.id ?? null)) ? "" : denied,
+    effectError: (side, source, slot) => side === "player" && available.effectActions.some((option) =>
+      option.sourceSlotId === (source?.id ?? null) && option.slotId === slot?.id) ? "" : denied,
+    contentChoice: available.contentChoice,
+    contentCandidates: (side) => side === "player" ? (available.contentChoice?.cards.map(resolveCard) ?? []) : [],
     appearError: (side, index, slot, faceDown = false) => side === "player" && available.appearances.some((choice) =>
       choice.cardInstanceId === available.hand[index]?.instanceId && choice.slotId === slot?.id && choice.faceDown === faceDown)
       ? "" : denied,

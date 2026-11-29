@@ -2,7 +2,7 @@
 
 Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRef, 45개 effectRef·타이밍 조합을 확인했다. 효과가 없는 저스트 채팅의 빈 ref는 집계에서 제외했다. Unity 입출력과 공개·비공개 처리 상세는 [원본 매트릭스](https://github.com/kureum/Stellive_TCG_Unity/blob/85eacec/Docs/OnlineEffectIOMatrix.md)를 참조한다.
 
-연결은 웹 엔진에 로컬 처리 경로가 있음을 뜻한다. 효과별 완전한 동작이나 온라인 검증을 보장하지 않는다. 아래 조합은 모두 웹 1:1 검증 전이다.
+연결은 웹 엔진에 로컬 처리 경로가 있음을 뜻한다. 효과별 완전한 동작이나 온라인 검증을 보장하지 않는다. 온라인 검증 결과는 아래 상태에 별도로 표시한다.
 
 | effectRef | 타이밍 | 카드 ID | Unity 분류 / 우선순위 | 웹 상태 |
 | --- | --- | --- | --- | --- |
@@ -12,7 +12,7 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `broadcast.always.prepViewersAndHealBonus` | Always | BRST-STL010 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `broadcast.always.prepViewersAndOccupantHpDelta` | Always | BRST-STL004 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `broadcast.always.taggedOccupantPrepViewersBonus` | Always | BRST-STL007 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
-| `character.active.adjacentHpDownAndTensionUpForTag` | CharacterActive | CHTR-PST002 | AutoPublicMultiTargetDelta / A | 현재 웹은 대상을 하나 선택. Unity 표는 유효 대상 일괄 처리로 분류해 판정 대조 필요. |
+| `character.active.adjacentHpDownAndTensionUpForTag` | CharacterActive | CHTR-PST002 | AutoPublicMultiTargetDelta / A | Unity 구현은 인접 유효 대상 일괄 처리. 기존 웹의 단일 선택과 차이가 있어 온라인 연결 보류. |
 | `character.active.adjacentOppCollabTensionDeltaThisTurn` | CharacterActive | CHTR-STR007 | PersistentStatus / D | NOT_STARTED |
 | `character.active.discardOneThenFetchContentByTagFromDeck` | CharacterActive | CHTR-STR008 | PrivateSelection / C | NOT_STARTED |
 | `character.active.forceBattleTargetAnywhere` | CharacterActive | CHTR-STR009 | PublicSelectionAutoSingle / B | NOT_STARTED |
@@ -30,24 +30,24 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `character.rest.loseViewers` | Rest | CHTR-PST004 | SimplePublicDelta / A | INTEGRATED (로컬) |
 | `character.rest.reduceOpponentCollabTensionOnCollab` | Rest | CHTR-PST006 | PersistentStatus / D | NOT_STARTED |
 | `content.collabClicheSpendBuffRefund` | PreCollab | CNTS-STR014 | ManualTriggerCandidate / F | NOT_STARTED |
-| `content.drawThenDiscard` | Content | CNTS-STR012 | PrivateSelection / C | INTEGRATED (로컬) |
+| `content.drawThenDiscard` | Content | CNTS-STR012 | PrivateSelection / C | 온라인 검증 · 선택권자 전용 후보, 새로고침 후 선택 재개 |
 | `content.forbidOpponentAttackUntilNextTurn` | PostCollab | CNTS-STR013 | PersistentStatus / D | INTEGRATED (로컬) |
 | `content.forceOpponentFlipOrSack` | Content | CNTS-STR007 | OpponentChoiceSelection / F | NOT_STARTED |
 | `content.forceOpponentSummonOrSackFromHand` | Content | CNTS-STR011 | PrivateSelection / C | NOT_STARTED |
 | `content.invertNegativeAmountForTagThisTurn` | Content | CNTS-STR001 | PersistentStatus / D | NOT_STARTED |
-| `content.lasting.buffTagTensionAndHp` | Content | CNTS-STR015 | PersistentStatus / D | INTEGRATED (로컬) |
+| `content.lasting.buffTagTensionAndHp` | Content | CNTS-STR015 | PersistentStatus / D | 온라인 HTTP 검증 · 슬롯 설치 및 #린 체력 보정 |
 | `content.lockBroadcastIdNoMoveNoKOUntilNextEnd` | Content | CNTS-STR003 | PersistentStatus / D | NOT_STARTED |
 | `content.moveOwnCharToEmptyOrBattleIfTagged` | Content | CNTS-STR002 | PublicSelection / B | NOT_STARTED |
 | `content.peekTopAndTakeTaggedCharacterOrBottom` | Content | CNTS-STR004 | PrivateSelection / C | NOT_STARTED |
 | `content.postCollabHealOwnParticipant` | PostCollab | CNTS-STR008 | ManualTriggerCandidate / F | INTEGRATED (로컬) |
 | `content.postCollabTabiBoostAndRebattle` | PostCollab | CNTS-STR005 | ManualTriggerCandidate / F | NOT_STARTED |
-| `content.redrawIfBehindAndUniverseOnly` | Content | CNTS-STR006 | PrivateSelection / C | INTEGRATED (로컬) |
-| `content.removeAllLastingContentsOnBoard` | Content | CNTS-STR010 | SimplePublicDelta / A | INTEGRATED (로컬) |
-| `content.returnUpToNFromRestToDeck` | Content | CNTS-STR016 | DeckOrderAuthoritySelection / C | INTEGRATED (로컬) |
+| `content.redrawIfBehindAndUniverseOnly` | Content | CNTS-STR006 | PrivateSelection / C | 온라인 명령 연결 · Unity 조건 대조 대기 |
+| `content.removeAllLastingContentsOnBoard` | Content | CNTS-STR010 | SimplePublicDelta / A | 온라인 명령 연결 · 개별 검증 대기 |
+| `content.returnUpToNFromRestToDeck` | Content | CNTS-STR016 | DeckOrderAuthoritySelection / C | 온라인 HTTP 검증 · 휴식 존 선택 및 조기 완료 |
 | `content.silenceCharacterCollabThisTurn` | Content | CNTS-STR009 | PersistentStatusSelection / D | NOT_STARTED |
 | `idol.active.callFromRestByTagThenDonateViewers` | IdolActive | IDOL-STL09 | MultiStepRestZoneSelection / F | NOT_STARTED |
 | `idol.active.fetchTabiOrRestBoongAndFetchBoth` | IdolActive | IDOL-STL04 | PrivateSelection / C | NOT_STARTED |
-| `idol.active.fullHealOneControlled` | IdolActive | IDOL-STL10 | PublicSelection / B | 회복 처리 연결. Unity 단일 후보 자동 확정과 웹 대상 선택 흐름 차이 확인. |
+| `idol.active.fullHealOneControlled` | IdolActive | IDOL-STL10 | PublicSelection / B | 온라인 HTTP 검증 · 서버 대상 검증 및 비용 차감. 기존 웹 대상 선택 유지. Unity는 단일 후보를 자동 확정. |
 | `idol.passive.allowActionOnAppearByTag` | Passive | IDOL-STL04 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `idol.passive.collabNoKOByTag` | Passive | IDOL-STL09 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `idol.passive.collabTensionByCurrentHpForTag` | Passive | IDOL-STL10 | IncludedInHostCalculation / E | INTEGRATED (로컬) |

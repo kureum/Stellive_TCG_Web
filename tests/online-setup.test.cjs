@@ -19,6 +19,17 @@ function deck(id) {
   return [id, ...repeat(catalog.broadcasts, 9), ...repeat([...catalog.characters, ...catalog.contents], 40)];
 }
 
+function openingDeck(id, preferred) {
+  const ids = deck(id);
+  for (const cardId of preferred) {
+    const index = ids.indexOf(cardId, 10);
+    if (index !== -1) ids.splice(index, 1);
+    else ids.pop();
+  }
+  ids.splice(10, 0, ...preferred);
+  return ids;
+}
+
 async function connect(t, now) {
   const server = createMatchServer({ random: () => 0.999, now }).listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -175,16 +186,6 @@ test("two independent HTTP sessions share setup and turns without receiving each
 
 test("movement and collab stay authoritative across follow-up, replay, reconnect and victory", async (t) => {
   const { root, call } = await connect(t);
-  function openingDeck(id, preferred) {
-    const ids = deck(id);
-    for (const cardId of preferred) {
-      const index = ids.indexOf(cardId, 10);
-      if (index !== -1) ids.splice(index, 1);
-      else ids.pop();
-    }
-    ids.splice(10, 0, ...preferred);
-    return ids;
-  }
   const a = await call(root, { data: { deck: openingDeck("IDOL-STL04", ["CHTR-PST002", "CNTS-STR008"]) }, status: 201 });
   const path = root + "/" + a.state.matchId;
   const b = await call(path + "/join", { data: { deck: openingDeck("IDOL-STL10", ["CHTR-PST005", "CNTS-STR008"]) } });
@@ -326,4 +327,94 @@ test("surrender works outside one's turn and returns one shared final result", a
   await call(path + "/actions", {
     token: b.token, data: { ...data, version: opponent.version, requestId: randomUUID() }, status: 409,
   });
+});
+
+test("online card effects preserve choice privacy and apply lasting cards and active effects on the server", async (t) => {
+  const { root, call } = await connect(t);
+  const a = await call(root, { data: { deck: deck("IDOL-STL04") }, status: 201 });
+  const path = root + "/" + a.state.matchId;
+  const b = await call(path + "/join", { data: { deck: openingDeck("IDOL-STL10",
+    ["CNTS-STR012", "CNTS-STR015", "CNTS-STR016", "CHTR-STR010"]) } });
+  const seats = { [a.state.selfId]: a, [b.state.selfId]: b };
+  const get = (seat) => call(path, { token: seat.token });
+  let state = b.state;
+  async function act(seat, type, fields = {}, status = 200, version = state.version) {
+    const result = await call(path + "/actions", { token: seat.token,
+      data: { requestId: randomUUID(), version, type, ...fields }, status });
+    if (status === 200) state = result.state;
+    return result;
+  }
+  const finish = () => act(seats[state.actorId], "finishAction");
+  const owner = () => state.participants.find(({ id }) => id === b.state.selfId);
+  const inHand = (id) => state.private.hand.find(({ cardId }) => cardId === id).instanceId;
+  while (state.phase === "setup") {
+    const seat = seats[state.actorId];
+    const { private: own } = await get(seat);
+    await act(seat, "installBroadcast", {
+      cardInstanceId: own.broadcasts[0].instanceId, slotId: own.installationSlots[0],
+    });
+  }
+  while (state.turn < 2 || state.actorId !== b.state.selfId) await finish();
+  state = await get(b);
+  const draw = inHand("CNTS-STR012");
+  assert.ok(state.private.contentActions.some(({ cardInstanceId, slotId }) => cardInstanceId === draw && slotId === null));
+  const before = owner().viewers;
+  const version = state.version;
+  await act(b, "useContent", { cardInstanceId: draw });
+  assert.equal(owner().viewers, before - 3000);
+  assert.equal(state.private.contentChoice.remaining, 2);
+  const observer = await get(a);
+  assert.equal(observer.contentSelectionPlayerId, b.state.selfId);
+  assert.equal(observer.private.contentChoice, null);
+  assert.deepEqual(observer.private.contentActions, []);
+  const pick = () => state.private.contentChoice.cards.find(({ cardId }) =>
+    !["CNTS-STR015", "CNTS-STR016", "CHTR-STR010"].includes(cardId)).instanceId;
+  assert.ok(!JSON.stringify(observer).includes(pick()));
+  await act(a, "chooseContentCard", { cardInstanceId: pick() }, 409);
+  await act(b, "finishAction", {}, 409);
+  await act(b, "finishContentChoice", {}, 422);
+  await act(b, "chooseContentCard", { cardInstanceId: pick() }, 409, version);
+  state = await get(b);
+  await act(b, "chooseContentCard", { cardInstanceId: pick() });
+  assert.equal(state.private.contentChoice.remaining, 1);
+  await act(b, "chooseContentCard", { cardInstanceId: pick() });
+  assert.equal(state.private.contentChoice, null);
+  assert.equal(owner().rest.length, 3);
+
+  async function ready(viewers) {
+    await finish();
+    while (state.actorId !== b.state.selfId || owner().viewers < viewers) await finish();
+    state = await get(b);
+  }
+  await ready(8000);
+  const lasting = inHand("CNTS-STR015");
+  const target = state.private.contentActions.find(({ cardInstanceId }) => cardInstanceId === lasting).slotId;
+  const rivalSlot = state.participants.find(({ id }) => id === a.state.selfId).slots[0].id;
+  await act(b, "useContent", { cardInstanceId: lasting, slotId: rivalSlot }, 422);
+  await act(b, "useContent", { cardInstanceId: lasting, slotId: target });
+  assert.equal(owner().slots.find(({ id }) => id === target).content.instanceId, lasting);
+  assert.ok(!owner().rest.some(({ instanceId }) => instanceId === lasting));
+  assert.deepEqual((await get(a)).participants, state.participants);
+  await ready(6000);
+  const guest = inHand("CHTR-STR010");
+  await act(b, "appearFaceUp", { cardInstanceId: guest, slotId: target });
+  assert.equal(owner().slots.find(({ id }) => id === target).character.hp, 4);
+  await ready(10000);
+  assert.ok(state.private.effectActions.some(({ sourceSlotId, slotId }) => sourceSlotId === null && slotId === target));
+  const healingCost = owner().viewers;
+  await act(b, "useEffect", { sourceSlotId: rivalSlot, slotId: target }, 400);
+  await act(b, "useEffect", { slotId: rivalSlot }, 422);
+  await act(b, "useEffect", { slotId: target });
+  assert.equal(owner().viewers, healingCost - 10000);
+  assert.deepEqual((await get(a)).participants, state.participants);
+  await ready(6000);
+  await act(b, "useContent", { cardInstanceId: inHand("CNTS-STR016") });
+  assert.equal(state.private.contentChoice.kind, "return");
+  assert.ok(!state.private.contentChoice.cards.some(({ cardId }) => cardId === "CNTS-STR016"));
+  assert.equal((await get(a)).private.contentChoice, null);
+  await act(b, "chooseContentCard", { cardInstanceId: state.private.contentChoice.cards[0].instanceId });
+  assert.equal(owner().rest.length, 3);
+  await act(b, "finishContentChoice");
+  assert.equal(state.contentSelectionPlayerId, null);
+  assert.equal(state.private.finishAction, "end");
 });
