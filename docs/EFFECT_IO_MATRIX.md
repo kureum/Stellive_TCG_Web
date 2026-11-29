@@ -1,0 +1,55 @@
+# 카드 효과 입출력과 웹 이식 상태
+
+Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRef, 45개 effectRef·타이밍 조합을 확인했다. 효과가 없는 저스트 채팅의 빈 ref는 집계에서 제외했다. Unity 입출력과 공개·비공개 처리 상세는 [원본 매트릭스](https://github.com/kureum/Stellive_TCG_Unity/blob/85eacec/Docs/OnlineEffectIOMatrix.md)를 참조한다.
+
+연결은 웹 엔진에 로컬 처리 경로가 있음을 뜻한다. 효과별 완전한 동작이나 온라인 검증을 보장하지 않는다. 아래 조합은 모두 웹 1:1 검증 전이다.
+
+| effectRef | 타이밍 | 카드 ID | Unity 분류 / 우선순위 | 웹 상태 |
+| --- | --- | --- | --- | --- |
+| `broadcast.always.disableIdolActiveAndLockMoveOnEnter` | Always | BRST-STL005 | PersistentStatus / D | INTEGRATED (로컬) |
+| `broadcast.always.gainViewersWhenOccupantLeaves` | Always | BRST-STL008 | ManualTriggerCandidate / F | INTEGRATED (로컬) |
+| `broadcast.always.noFaceDownSummonAndDisablePreCollabEffects` | Always | BRST-STL003 | PersistentStatus / D | 뒷면 출연 제한만 연결. 합방 전 효과 억제 미이식. |
+| `broadcast.always.prepViewersAndHealBonus` | Always | BRST-STL010 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
+| `broadcast.always.prepViewersAndOccupantHpDelta` | Always | BRST-STL004 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
+| `broadcast.always.taggedOccupantPrepViewersBonus` | Always | BRST-STL007 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
+| `character.active.adjacentHpDownAndTensionUpForTag` | CharacterActive | CHTR-PST002 | AutoPublicMultiTargetDelta / A | 현재 웹은 대상을 하나 선택. Unity 표는 유효 대상 일괄 처리로 분류해 판정 대조 필요. |
+| `character.active.adjacentOppCollabTensionDeltaThisTurn` | CharacterActive | CHTR-STR007 | PersistentStatus / D | NOT_STARTED |
+| `character.active.discardOneThenFetchContentByTagFromDeck` | CharacterActive | CHTR-STR008 | PrivateSelection / C | NOT_STARTED |
+| `character.active.forceBattleTargetAnywhere` | CharacterActive | CHTR-STR009 | PublicSelectionAutoSingle / B | NOT_STARTED |
+| `character.active.modifyTaggedOnBoard` | CharacterActive | CHTR-PST007 | PublicSelection / B | NOT_STARTED |
+| `character.active.peekTopAndTakeTaggedContents` | CharacterActive | CHTR-STR005 | PrivateSelection / C | NOT_STARTED |
+| `character.fetchCardsToHandByTags` | OnAppear | CHTR-STR002 | PrivateSelection / C | NOT_STARTED |
+| `character.fetchCardsToHandByTags` | Rest | CHTR-STR010 | PrivateSelection / C | NOT_STARTED |
+| `character.onAppear.adjacentOppCollabTensionDeltaThisTurn` | OnAppear | CHTR-STR004 | PersistentStatus / D | NOT_STARTED |
+| `character.onAppear.callFromRestByTagToEmptyPlatforms` | OnAppear | CHTR-STR003 | MultiStepRestZoneSelection / F | NOT_STARTED |
+| `character.passive.adjacentCollabTensionDeltaForTag` | Passive | CHTR-PST001 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
+| `character.passive.doubleStepMoveNoJump` | Passive | CHTR-STR001 | PersistentStatus / D | 현재 해당 카드의 일반 이동을 차단하는 가드. 연속 이동 미이식. |
+| `character.passive.reduceOwnerPrepViewers` | Passive | CHTR-STR006 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
+| `character.passive.viewersBonusIfAdjacentToTag` | Passive | CHTR-PST005 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
+| `character.rest.gainViewers` | Rest | CHTR-PST003 | SimplePublicDelta / A | INTEGRATED (로컬) |
+| `character.rest.loseViewers` | Rest | CHTR-PST004 | SimplePublicDelta / A | INTEGRATED (로컬) |
+| `character.rest.reduceOpponentCollabTensionOnCollab` | Rest | CHTR-PST006 | PersistentStatus / D | NOT_STARTED |
+| `content.collabClicheSpendBuffRefund` | PreCollab | CNTS-STR014 | ManualTriggerCandidate / F | NOT_STARTED |
+| `content.drawThenDiscard` | Content | CNTS-STR012 | PrivateSelection / C | INTEGRATED (로컬) |
+| `content.forbidOpponentAttackUntilNextTurn` | PostCollab | CNTS-STR013 | PersistentStatus / D | INTEGRATED (로컬) |
+| `content.forceOpponentFlipOrSack` | Content | CNTS-STR007 | OpponentChoiceSelection / F | NOT_STARTED |
+| `content.forceOpponentSummonOrSackFromHand` | Content | CNTS-STR011 | PrivateSelection / C | NOT_STARTED |
+| `content.invertNegativeAmountForTagThisTurn` | Content | CNTS-STR001 | PersistentStatus / D | NOT_STARTED |
+| `content.lasting.buffTagTensionAndHp` | Content | CNTS-STR015 | PersistentStatus / D | INTEGRATED (로컬) |
+| `content.lockBroadcastIdNoMoveNoKOUntilNextEnd` | Content | CNTS-STR003 | PersistentStatus / D | NOT_STARTED |
+| `content.moveOwnCharToEmptyOrBattleIfTagged` | Content | CNTS-STR002 | PublicSelection / B | NOT_STARTED |
+| `content.peekTopAndTakeTaggedCharacterOrBottom` | Content | CNTS-STR004 | PrivateSelection / C | NOT_STARTED |
+| `content.postCollabHealOwnParticipant` | PostCollab | CNTS-STR008 | ManualTriggerCandidate / F | INTEGRATED (로컬) |
+| `content.postCollabTabiBoostAndRebattle` | PostCollab | CNTS-STR005 | ManualTriggerCandidate / F | NOT_STARTED |
+| `content.redrawIfBehindAndUniverseOnly` | Content | CNTS-STR006 | PrivateSelection / C | INTEGRATED (로컬) |
+| `content.removeAllLastingContentsOnBoard` | Content | CNTS-STR010 | SimplePublicDelta / A | INTEGRATED (로컬) |
+| `content.returnUpToNFromRestToDeck` | Content | CNTS-STR016 | DeckOrderAuthoritySelection / C | INTEGRATED (로컬) |
+| `content.silenceCharacterCollabThisTurn` | Content | CNTS-STR009 | PersistentStatusSelection / D | NOT_STARTED |
+| `idol.active.callFromRestByTagThenDonateViewers` | IdolActive | IDOL-STL09 | MultiStepRestZoneSelection / F | NOT_STARTED |
+| `idol.active.fetchTabiOrRestBoongAndFetchBoth` | IdolActive | IDOL-STL04 | PrivateSelection / C | NOT_STARTED |
+| `idol.active.fullHealOneControlled` | IdolActive | IDOL-STL10 | PublicSelection / B | 회복 처리 연결. Unity 단일 후보 자동 확정과 웹 대상 선택 흐름 차이 확인. |
+| `idol.passive.allowActionOnAppearByTag` | Passive | IDOL-STL04 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
+| `idol.passive.collabNoKOByTag` | Passive | IDOL-STL09 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
+| `idol.passive.collabTensionByCurrentHpForTag` | Passive | IDOL-STL10 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
+
+[현재 단계](DEVELOPMENT_STATUS.md) · [효과 처리 설계](EFFECT_SYSTEM.md) · [확인 사항](GAME_RULES.md)

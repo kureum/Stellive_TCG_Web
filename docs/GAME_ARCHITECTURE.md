@@ -30,3 +30,5 @@ Unity의 이탈 경로는 상대가 방을 나가면 현재 접속을 종료한�
 4. **효과와 복구 확장** — 양측 선택, 합방 전후, 지속 효과, 재접속을 공통 요청과 이벤트로 처리한다. 개별 카드 효과는 이 경계를 통해 순차 이식한다. [효과 처리](EFFECT_SYSTEM.md) · [검증 계획](TEST_SCENARIOS.md)
 
 참조 소스는 Unity의 [효과 입출력 매트릭스](https://github.com/kureum/Stellive_TCG_Unity/blob/85eacec/Docs/OnlineEffectIOMatrix.md), [온라인 세션](https://github.com/kureum/Stellive_TCG_Unity/blob/85eacec/Assets/Scripts/OnlineBattleSession.cs)과 웹의 `dist/battle-engine.js`, `dist/battle.js`, `dist/deck-rules.js`다.
+
+[기능별 Unity–웹 대응표](DEVELOPMENT_STATUS.md) · [M5/M6 완료 조건](DEVELOPMENT_ROADMAP.md)

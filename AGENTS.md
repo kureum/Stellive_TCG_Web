@@ -10,3 +10,5 @@
 - 승인된 UI와 규칙은 보존하고 경계를 점진적으로 개선한다. 새 카드 효과 작업은 아래 아키텍처 진단과 우선순위를 기준으로 진행한다.
 
 [아키텍처 및 현황](docs/GAME_ARCHITECTURE.md) · [게임 규칙](docs/GAME_RULES.md) · [효과 시스템](docs/EFFECT_SYSTEM.md) · [네트워크](docs/NETWORK_PROTOCOL.md) · [UI·UX](docs/UI_UX_GUIDELINES.md) · [검증](docs/TEST_SCENARIOS.md)
+
+- [비전](docs/PROJECT_VISION.md), [로드맵](docs/DEVELOPMENT_ROADMAP.md), [개발 현황](docs/DEVELOPMENT_STATUS.md)으로 우선순위와 완료 조건을 확인한다. 작업 후 결과, 테스트 범위와 남은 과제를 개발 현황에 기록하고, 효과별 변경은 [효과 입출력 표](docs/EFFECT_IO_MATRIX.md), 규칙 확인과 설계 결정은 [결정 기록](docs/DECISION_LOG.md)에 남긴다.
