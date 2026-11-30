@@ -927,7 +927,7 @@ function startOnline() {
   byId("reset").hidden = true;
   networkError = "온라인 매치에 연결하는 중입니다.";
   onlineStatus();
-  document.querySelector(".battle-nav").addEventListener("click", (event) => {
+  document.querySelector(".site-top").addEventListener("click", (event) => {
     const link = event.target.closest("a");
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
