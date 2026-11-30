@@ -14,6 +14,7 @@ class BroadcastMatch {
     this.afterCollab = null;
     this.contentChoice = null;
     this.lastReaction = null;
+    this.publicReveal = null;
     this.tiebreak = false;
     this.log = ["양쪽이 시작 손패를 5장씩 뽑았습니다. 방송 카드를 설치하세요."];
   }
@@ -91,7 +92,7 @@ class BroadcastMatch {
       return "";
     }
     if (card.effects?.some((effect) => effect.timing === "OnAppear" &&
-        effect.ref !== "character.onAppear.adjacentOppCollabTensionDeltaThisTurn")) return "이 카드의 출연 효과는 웹 이식 중입니다.";
+        !["character.onAppear.adjacentOppCollabTensionDeltaThisTurn", "character.fetchCardsToHandByTags"].includes(effect.ref))) return "이 카드의 출연 효과는 웹 이식 중입니다.";
     if (player.viewers < card.appearCost) return "출연에 필요한 시청자가 부족합니다.";
     return "";
   }
@@ -191,7 +192,7 @@ class BroadcastMatch {
     return this.tagged(guest.card, effect.tag) ? effect : {};
   }
   rawMaxHp(slot) {
-    return Math.max(1, slot.guest.card.hpMax +
+    return Math.max(1, slot.guest.card.hpMax + (slot.guest.hpMaxDelta ?? 0) +
       (this.effect(slot.broadcast, "broadcast.always.prepViewersAndOccupantHpDelta").hpMaxDelta ?? 0));
   }
   rawHp(slot) { return Math.min(this.rawMaxHp(slot), slot.guest.hp ?? this.rawMaxHp(slot)); }
@@ -365,6 +366,7 @@ class BroadcastMatch {
     if (ref === "content.forceOpponentSummonOrSackFromHand") {
       return this.players[this.opponent(side)].hand.length ? "" : "상대 손패가 비어 있습니다.";
     }
+    if (ref === "content.peekTopAndTakeTaggedCharacterOrBottom") return player.main.length ? "" : "확인할 덱 카드가 없습니다.";
     if (ref === "content.drawThenDiscard" || ref === "content.invertNegativeAmountForTagThisTurn") return "";
     if (ref === "content.returnUpToNFromRestToDeck") {
       return player.rest.length ? "" : "휴식 존에 덱으로 되돌릴 카드가 없습니다.";
@@ -383,7 +385,9 @@ class BroadcastMatch {
       slot.content = { card, side };
     } else {
       player.rest.push(card);
-      if (ref === "content.invertNegativeAmountForTagThisTurn") {
+      if (ref === "content.peekTopAndTakeTaggedCharacterOrBottom") {
+        this.startPeek(side, card.effects[0].params, "Character", true);
+      } else if (ref === "content.invertNegativeAmountForTagThisTurn") {
         player.negativeInvert = { tag: card.effects[0].params.tag, turn: this.turn };
       } else if (ref === "content.forceOpponentFlipOrSack") {
         const opponent = this.opponent(side);
@@ -430,9 +434,41 @@ class BroadcastMatch {
     return true;
   }
 
+  startPeek(side, params, kind, publicReveal = false) {
+    const revealed = this.players[side].main.slice(0, params.reveal);
+    const cost = params.extraCostPer ?? 0;
+    const tags = params.allTags ?? [params.tag];
+    const eligible = revealed.filter((card) => card.kind === kind && tags.every((tag) => this.tagged(card, tag)));
+    if (publicReveal) this.publicReveal = { side, cards: revealed };
+    this.contentChoice = { side, kind: "peek", revealed, eligible, cost, publicReveal, remaining: 1 };
+  }
+
+  finishPeek(side, card) {
+    const choice = this.contentChoice;
+    const player = this.players[side];
+    const top = player.main.splice(0, choice.revealed.length);
+    if (card) {
+      const index = top.indexOf(card);
+      player.hand.push(...top.splice(index, 1));
+      player.viewers -= choice.cost;
+    }
+    player.main.push(...top);
+    this.contentChoice = null;
+    return true;
+  }
+
+  startDeckSearch(side, tags, kind) {
+    const eligible = this.players[side].main.filter((card) =>
+      card.kind === kind && tags.every((tag) => this.tagged(card, tag)));
+    this.contentChoice = eligible.length ? { side, kind: "search", eligible, remaining: 1 } : null;
+  }
+
   contentCandidates(side) {
     const choice = this.contentChoice;
-    if (!choice || choice.side !== side || !["discard", "return"].includes(choice.kind)) return [];
+    if (!choice || choice.side !== side) return [];
+    if (choice.kind === "peek") return this.players[side].viewers >= choice.cost ? choice.eligible : [];
+    if (choice.kind === "search") return choice.eligible;
+    if (!["discard", "return"].includes(choice.kind)) return [];
     const player = this.players[side];
     return choice.kind === "discard" ? player.hand : player.rest.slice(0, choice.eligible);
   }
@@ -440,7 +476,13 @@ class BroadcastMatch {
   chooseContentCard(side, index) {
     const choice = this.contentChoice;
     if (!choice || choice.side !== side || !Number.isInteger(index) || !this.contentCandidates(side)[index]) return false;
+    if (choice.kind === "peek") return this.finishPeek(side, this.contentCandidates(side)[index]);
     const player = this.players[side];
+    if (choice.kind === "search") {
+      player.hand.push(...player.main.splice(player.main.indexOf(choice.eligible[index]), 1));
+      this.contentChoice = null;
+      return true;
+    }
     if (choice.kind === "discard") {
       const [card] = player.hand.splice(index, 1);
       player.rest.push(card);
@@ -453,6 +495,11 @@ class BroadcastMatch {
       this.log.unshift(`‘${card.name}’ 휴식 존에서 덱으로 복귀.`);
     }
     choice.remaining--;
+    if (choice.kind === "discard" && choice.searchTag && choice.remaining === 0) {
+      player.viewers -= choice.activationCost;
+      this.startDeckSearch(side, [choice.searchTag], "Content");
+      return true;
+    }
     if (choice.remaining === 0 || !this.contentCandidates(side).length) this.contentChoice = null;
     else if (choice.kind === "return" && choice.eligible === 1) this.chooseContentCard(side, 0);
     return true;
@@ -491,7 +538,11 @@ class BroadcastMatch {
   }
 
   finishContentChoice(side) {
-    if (this.contentChoice?.side !== side || this.contentChoice.kind !== "return") return false;
+    if (this.contentChoice?.side !== side) return false;
+    if (this.contentChoice.kind === "peek") {
+      return !this.contentCandidates(side).length && this.finishPeek(side);
+    }
+    if (this.contentChoice.kind !== "return") return false;
     this.contentChoice = null;
     return true;
   }
@@ -509,6 +560,9 @@ class BroadcastMatch {
 
   applyAdjacentAppearanceEffect(source) {
     const effect = this.effect(source.guest.card, "character.onAppear.adjacentOppCollabTensionDeltaThisTurn");
+    const fetch = source.guest.card.effects?.find(({ ref, timing }) =>
+      timing === "OnAppear" && ref === "character.fetchCardsToHandByTags");
+    if (fetch) this.startDeckSearch(source.guest.side, fetch.params.allTags, fetch.params.kind);
     if (!effect.amount) return;
     for (const slot of this.allSlots()) {
       if (slot.guest && !slot.guest.faceDown && slot.guest.side !== source.guest.side && this.adjacentOnBoard(source, slot)) {
@@ -544,11 +598,73 @@ class BroadcastMatch {
     return "";
   }
 
+  characterPeek(side, source) {
+    const guest = source?.guest;
+    const player = this.players[side];
+    if (!this.actionReady(side) || !this.allSlots().includes(source) || guest?.side !== side || guest.faceDown ||
+        guest.activeUsedTurn === this.turn || !player.main.length || player.viewers < (guest.card.activeCost ?? 0)) return null;
+    const params = this.effect(guest.card, "character.active.peekTopAndTakeTaggedContents");
+    return params.reveal ? params : null;
+  }
+
+  characterDiscardSearch(side, source) {
+    const guest = source?.guest;
+    const player = this.players[side];
+    if (!this.actionReady(side) || !this.allSlots().includes(source) || guest?.side !== side || guest.faceDown ||
+        guest.activeUsedTurn === this.turn || !player.hand.length || player.viewers < (guest.card.activeCost ?? 0)) return null;
+    return this.effect(guest.card, "character.active.discardOneThenFetchContentByTagFromDeck").tag;
+  }
+
+  characterPublicTargets(side, source) {
+    const guest = source?.guest;
+    if (!this.actionReady(side) || !this.allSlots().includes(source) || guest?.side !== side || guest.faceDown ||
+        guest.activeUsedTurn === this.turn || this.players[side].viewers < (guest.card.activeCost ?? 0)) return [];
+    const effect = this.effect(guest.card, "character.active.modifyTaggedOnBoard");
+    return effect.tag ? this.allSlots().filter((slot) => slot.guest && !slot.guest.faceDown &&
+      this.tagged(slot.guest.card, effect.tag)) : [];
+  }
+
+  canUseCharacterEffect(side, source) {
+    return Boolean(this.characterPeek(side, source) || this.characterDiscardSearch(side, source) ||
+      this.characterPublicTargets(side, source).length || this.effectTargets(side, source).length);
+  }
+
   effectTargets(side, source) {
     return this.allSlots().filter((slot) => !this.effectError(side, source, slot));
   }
 
   useEffect(side, source, target) {
+    const peek = this.characterPeek(side, source);
+    if (peek) {
+      this.players[side].viewers -= source.guest.card.activeCost ?? 0;
+      source.guest.activeUsedTurn = this.turn;
+      this.usedAction = true;
+      this.startPeek(side, peek, "Content");
+      return true;
+    }
+    const searchTag = this.characterDiscardSearch(side, source);
+    if (searchTag) {
+      source.guest.activeUsedTurn = this.turn;
+      this.usedAction = true;
+      this.contentChoice = { side, kind: "discard", remaining: 1, searchTag,
+        activationCost: source.guest.card.activeCost ?? 0 };
+      return true;
+    }
+    if (source && this.effect(source.guest?.card, "character.active.modifyTaggedOnBoard").tag) {
+      if (!this.characterPublicTargets(side, source).includes(target)) return false;
+      const effect = this.effect(source.guest.card, "character.active.modifyTaggedOnBoard");
+      const currentHp = this.rawHp(target);
+      const victim = target.guest;
+      victim.hpMaxDelta = (victim.hpMaxDelta ?? 0) + effect.hpMaxDelta;
+      victim.hp = Math.min(currentHp, this.rawMaxHp(target));
+      const oldTension = victim.card.tension + (victim.tensionDelta ?? 0);
+      const delta = this.effectAmount(side, source.guest.card, effect.tensionDelta);
+      victim.tensionDelta = Math.max(0, oldTension + delta) - victim.card.tension;
+      this.players[side].viewers -= source.guest.card.activeCost ?? 0;
+      source.guest.activeUsedTurn = this.turn;
+      this.usedAction = true;
+      return true;
+    }
     const targets = source ? this.effectTargets(side, source) : [target];
     if (!targets.length || (!source && this.effectError(side, source, target))) return false;
     if (source === null) {

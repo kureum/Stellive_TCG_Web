@@ -6,7 +6,7 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 
 ## 남은 카드
 
-현재 웹 카드 43장 중 **17장**에 미구현 또는 부분 구현 효과가 있다. **15장**은 구현 경로가 있지만 효과별 검수 또는 Unity 판정 대조가 남았다. 나머지는 관련 경로를 검증한 10장과 효과가 없는 저스트 채팅 1장이다. 여러 효과가 있는 카드는 가장 작업이 많이 남은 효과 기준으로 한 번만 집계했다.
+현재 웹 카드 43장 중 **14장**에 미구현 또는 부분 구현 효과가 있다. 이 중 2장은 덱 확인 구현 경로가 있으며, 카드 문구와 Unity의 선택 수·정렬 차이 판정이 남았다. **18장**은 구현 경로가 있으며 카드별 검수 또는 Unity 판정 대조가 남았다. 나머지는 관련 경로를 검증한 10장과 효과가 없는 저스트 채팅 1장이다. 여러 효과를 가진 카드는 한 번만 집계했다.
 
 
 | effectRef | 타이밍 | 카드 ID | Unity 분류 / 우선순위 | 웹 상태 |
@@ -19,11 +19,11 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `broadcast.always.taggedOccupantPrepViewersBonus` | Always | BRST-STL007 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `character.active.adjacentHpDownAndTensionUpForTag` | CharacterActive | CHTR-PST002 | AutoPublicMultiTargetDelta / A | Unity 기준 인접 앞면 #타비 전체 처리 · 복수 대상 및 비용 자동 검증. |
 | `character.active.adjacentOppCollabTensionDeltaThisTurn` | CharacterActive | CHTR-STR007 | PersistentStatus / D | 엔진 검증 · 인접 상대 전체, 비용과 턴 만료. |
-| `character.active.discardOneThenFetchContentByTagFromDeck` | CharacterActive | CHTR-STR008 | PrivateSelection / C | NOT_STARTED |
+| `character.active.discardOneThenFetchContentByTagFromDeck` | CharacterActive | CHTR-STR008 | PrivateSelection / C | 구현 연결 · 버릴 카드 선택 후 비공개 덱 탐색. 개별 검수 대기. |
 | `character.active.forceBattleTargetAnywhere` | CharacterActive | CHTR-STR009 | PublicSelectionAutoSingle / B | NOT_STARTED |
-| `character.active.modifyTaggedOnBoard` | CharacterActive | CHTR-PST007 | PublicSelection / B | NOT_STARTED |
-| `character.active.peekTopAndTakeTaggedContents` | CharacterActive | CHTR-STR005 | PrivateSelection / C | NOT_STARTED |
-| `character.fetchCardsToHandByTags` | OnAppear | CHTR-STR002 | PrivateSelection / C | NOT_STARTED |
+| `character.active.modifyTaggedOnBoard` | CharacterActive | CHTR-PST007 | PublicSelection / B | 구현 연결 · 공개 대상 1체의 텐션과 최대 체력 변경. 현재 체력 유지. 개별 검수 대기. |
+| `character.active.peekTopAndTakeTaggedContents` | CharacterActive | CHTR-STR005 | PrivateSelection / C | 부분 구현 · 본인에게만 확인 카드 표시. Unity 기준 1장 선택 후 나머지 순서 유지. 문구 차이 확인 필요. |
+| `character.fetchCardsToHandByTags` | OnAppear | CHTR-STR002 | PrivateSelection / C | 구현 연결 · 출연 후 비공개 덱 탐색. 개별 검수 대기. |
 | `character.fetchCardsToHandByTags` | Rest | CHTR-STR010 | PrivateSelection / C | NOT_STARTED |
 | `character.onAppear.adjacentOppCollabTensionDeltaThisTurn` | OnAppear | CHTR-STR004 | PersistentStatus / D | 엔진 검증 · 앞면 출연, 양쪽 앞줄 인접, 턴 만료. |
 | `character.onAppear.callFromRestByTagToEmptyPlatforms` | OnAppear | CHTR-STR003 | MultiStepRestZoneSelection / F | NOT_STARTED |
@@ -43,7 +43,7 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `content.lasting.buffTagTensionAndHp` | Content | CNTS-STR015 | PersistentStatus / D | 온라인 HTTP 검증 · 슬롯 설치 및 #린 체력 보정 |
 | `content.lockBroadcastIdNoMoveNoKOUntilNextEnd` | Content | CNTS-STR003 | PersistentStatus / D | NOT_STARTED |
 | `content.moveOwnCharToEmptyOrBattleIfTagged` | Content | CNTS-STR002 | PublicSelection / B | NOT_STARTED |
-| `content.peekTopAndTakeTaggedCharacterOrBottom` | Content | CNTS-STR004 | PrivateSelection / C | NOT_STARTED |
+| `content.peekTopAndTakeTaggedCharacterOrBottom` | Content | CNTS-STR004 | PrivateSelection / C | 부분 구현 · 양측 확인 및 본인 선택. Unity 기준 1장 선택 후 나머지 순서 유지. 문구 차이 확인 필요. |
 | `content.postCollabHealOwnParticipant` | PostCollab | CNTS-STR008 | ManualTriggerCandidate / F | INTEGRATED (로컬) |
 | `content.postCollabTabiBoostAndRebattle` | PostCollab | CNTS-STR005 | ManualTriggerCandidate / F | NOT_STARTED |
 | `content.redrawIfBehindAndUniverseOnly` | Content | CNTS-STR006 | PrivateSelection / C | 온라인 명령 연결 · Unity 조건 대조 대기 |

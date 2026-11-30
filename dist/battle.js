@@ -122,7 +122,8 @@ function drawSide(key) {
       }
     } else if (target?.type === "content" && !match.contentError("player", target.index, slot)) {
       status = buttonForSlot("content", key, slot, match.players.player.hand[target.index].contentType === "Lasting" ? "콘텐츠 설치" : "대상 선택");
-    } else if (target?.type === "effect" && !match.effectError("player", target.source, slot)) {
+    } else if (target?.type === "effect" && (target.source
+        ? match.characterPublicTargets("player", target.source).includes(slot) : !match.effectError("player", null, slot))) {
       status = buttonForSlot("effect", key, slot, "대상 선택");
     }
     const broadcast = cardButton(slot.broadcast.id, false, `data-platform-owner="${key}"`, false, "slot-broadcast-card");
@@ -177,7 +178,7 @@ function detailAction(card, source) {
   } else if (slot?.guest?.faceDown) {
     error = match.flipError("player", slot);
   } else if (idol || slot?.guest?.side === "player") {
-    const canUse = slot ? (online ? snapshot.private.characterEffects.includes(slot.id) : match.effectTargets("player", slot).length)
+    const canUse = slot ? (online ? snapshot.private.characterEffects.includes(slot.id) : match.canUseCharacterEffect("player", slot))
       : candidates.some((target) => !match.effectError("player", null, target));
     if (!canUse) {
       error = match.effectError("player", slot ?? null);
@@ -197,6 +198,7 @@ function showCard(id, source = null, openTab = true) {
   const stats = [
     ["코스트", card.appearCost ?? card.activeCost ?? card.cost, undefined],
     ["체력", slot ? match.hp(slot) : card.hpMax, card.hpMax],
+    ["최대 체력", slot ? match.rawMaxHp(slot) : undefined, card.hpMax],
     ["합방 텐션", slot ? match.tension(slot) : card.tension, card.tension],
     ["시청자 보정", card.viewersModifier],
     ["방송 한도", card.maxBroadcastSlots],
@@ -307,6 +309,9 @@ function waitForOpponent() {
         }
       }
       match.tryEnemyAppearance();
+      while (match.contentChoice?.side === "enemy") {
+        if (!match.chooseContentCard("enemy", 0)) break;
+      }
       match.finishAction("enemy");
     }
     render();
@@ -432,11 +437,14 @@ function useDetail() {
     }
   } else if (source.slot?.guest?.faceDown) {
     target = { type: "flip", slot: source.slot, hint: "플립 출연할 슬롯을 확인하세요." };
+  } else if (source.slot && match.characterPublicTargets("player", source.slot).length) {
+    target = { type: "effect", source: source.slot, hint: "효과를 적용할 캐릭터를 선택하세요." };
   } else if (source.slot) {
     if (online) sendOnline({ type: "useCharacterEffect", sourceSlotId: source.slot.id });
     else if (match.useEffect("player", source.slot)) {
       completeLocalAction();
       render();
+      if (match.contentChoice) updateContentChoice();
     }
     return;
   } else {
@@ -455,8 +463,10 @@ function resolveLocalReaction() {
 function updateContentChoice() {
   const choice = match.contentChoice;
   const reaction = choice?.kind === "forcedFlip" || choice?.kind === "forcedSummon";
-  byId("close-zone").hidden = choice?.kind === "discard" || reaction;
-  byId("close-zone").textContent = choice?.kind === "return" ? "선택 완료" : "닫기";
+  const peek = choice?.kind === "peek";
+  const candidates = choice && match.contentCandidates("player");
+  byId("close-zone").hidden = choice?.kind === "discard" || choice?.kind === "search" || reaction || (peek && candidates.length > 0);
+  byId("close-zone").textContent = (choice?.kind === "return" || peek) ? "선택 완료" : "닫기";
   if (!choice) {
     byId("zone").close();
     return;
@@ -473,25 +483,38 @@ function updateContentChoice() {
     if (!byId("zone").open) byId("zone").showModal();
     return;
   }
+  if (peek) {
+    byId("zone-title").textContent = candidates.length ? "덱에서 가져올 카드 선택" : "확인한 카드를 덱 아래로";
+    const revealed = online ? choice.revealed.map(({ cardId }) => cards.get(cardId)) : choice.revealed;
+    byId("zone-cards").innerHTML = revealed.map((card, index) => {
+      const candidate = online ? choice.cards.findIndex(({ instanceId }) => instanceId === choice.revealed[index].instanceId)
+        : candidates.indexOf(card);
+      const face = `<img src="${art(card.id)}" alt=""><span>${card.name}</span>`;
+      return candidate < 0 ? `<div class="effect-choice-card">${face}</div>`
+        : `<button class="effect-choice-card quiet" data-content-choice="${candidate}">${face}</button>`;
+    }).join("") + (choice.cost && candidates.length ? `<p>추가 비용 · 시청자 ${format(choice.cost)}명</p>` : "");
+    if (!byId("zone").open) byId("zone").showModal();
+    return;
+  }
   byId("zone-title").textContent = choice.kind === "discard"
     ? `버릴 카드 선택 · ${choice.remaining}장 남음`
-    : `덱으로 되돌릴 카드 선택 · 최대 ${choice.remaining}장`;
+    : choice.kind === "search" ? "덱에서 가져올 카드 선택" : `덱으로 되돌릴 카드 선택 · 최대 ${choice.remaining}장`;
   byId("zone-cards").innerHTML = match.contentCandidates("player").map((card, index) => `
     <button class="effect-choice-card quiet" data-content-choice="${index}">
       <img src="${art(card.id)}" alt=""><span>${card.name}</span>
     </button>`).join("");
-  if (online && !byId("zone").open) byId("zone").showModal();
+  if (!byId("zone").open) byId("zone").showModal();
   byId("zone").querySelector("[data-content-choice]")?.focus();
 }
 
 function dismissZone(event) {
   event?.preventDefault();
   if (online) {
-    if (match.contentChoice?.kind === "return") sendOnline({ type: "finishContentChoice" });
+    if (["return", "peek"].includes(match.contentChoice?.kind) && !byId("close-zone").hidden) sendOnline({ type: "finishContentChoice" });
     else if (!match.contentChoice) byId("zone").close();
     return;
   }
-  if (match.contentChoice?.kind === "discard") return;
+  if (["discard", "search"].includes(match.contentChoice?.kind) || (match.contentChoice?.kind === "peek" && byId("close-zone").hidden)) return;
   if (match.finishContentChoice("player")) {
     completeLocalAction();
     render();
@@ -634,7 +657,7 @@ document.addEventListener("click", (event) => {
           command.type = "useContent";
           command.cardInstanceId = snapshot.private.hand[target.index]?.instanceId;
         } else if (action === "effect") {
-          command.type = "useEffect";
+          command.type = target.source ? "useCharacterEffect" : "useEffect";
           command.sourceSlotId = target.source?.id;
         } else if (action === "flip") {
           command.type = "flipAppearance";
@@ -670,6 +693,7 @@ document.addEventListener("click", (event) => {
         render();
         showCard(selection);
         if (origin) animateMove(origin, slotCharacter(side, slot));
+        if (match.contentChoice) updateContentChoice();
       }
     }
   } else if (card) {
@@ -818,6 +842,16 @@ function applyOnline(next) {
     if (to) animateMove(origin, slotCharacter(to.side, to.slot));
   }
   onlineStatus();
+  const revealed = next.publicReveal;
+  if (next.phase !== "finished" && revealed && revealed.playerId !== next.selfId &&
+      revealed.version !== previous?.publicReveal?.version && (previous || revealed.pending)) {
+    byId("zone-title").textContent = "상대가 공개한 덱 카드";
+    byId("close-zone").hidden = false;
+    byId("close-zone").textContent = "닫기";
+    byId("zone-cards").innerHTML = revealed.cards.map((id) =>
+      `<div class="effect-choice-card"><img src="${art(id)}" alt=""><span>${cards.get(id).name}</span></div>`).join("");
+    if (!byId("zone").open) byId("zone").showModal();
+  }
   if (next.phase === "finished") {
     showOnlineResult();
   } else if (next.contentSelectionPlayerId === next.selfId) {

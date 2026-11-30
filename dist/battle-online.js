@@ -24,7 +24,7 @@ function projectOnlineBattle(state, cards) {
           guest: character && {
             side: character.faceDown ? (hidden ? "player" : "enemy") : sideOf(character.controllerId),
             faceDown: character.faceDown, card: resolveCard(hidden ?? character),
-            hp: character.hp, tension: character.tension,
+            hp: character.hp, maxHp: character.maxHp, tension: character.tension,
           },
           content: content && { card: resolveCard(content), side: sideOf(content.controllerId) },
         };
@@ -45,13 +45,16 @@ function projectOnlineBattle(state, cards) {
     afterCollab: Boolean(state.selectionPlayerId),
     slot: (side, x, y) => players[side].slots.find((slot) => slot.x === x && slot.y === y),
     hp: (slot) => slot.guest.hp,
+    rawMaxHp: (slot) => slot.guest.maxHp,
     tension: (slot) => slot.guest.tension,
     canInstall: (side, slot) => side === "player" && available.installationSlots.includes(slot?.id),
     actionReady: (side) => side === "player" && available.finishAction === "pass",
     allSlots: () => [...positions.values()].map(({ slot }) => slot),
     contentError: (side, index, slot) => side === "player" && available.contentActions.some((option) =>
       option.cardInstanceId === available.hand[index]?.instanceId && option.slotId === (slot?.id ?? null)) ? "" : denied,
-    effectError: (side, source, slot) => side === "player" && available.effectActions.some((option) =>
+    characterPublicTargets: (side, source) => side === "player" ? available.characterTargets
+      .filter((option) => option.sourceSlotId === source.id).map((option) => positions.get(option.slotId).slot) : [],
+    effectError: (side, source, slot) => side === "player" && (source ? available.characterTargets : available.effectActions).some((option) =>
       option.sourceSlotId === (source?.id ?? null) && option.slotId === slot?.id) ? "" : denied,
     contentChoice: available.contentChoice,
     contentCandidates: (side) => side === "player" ? (available.contentChoice?.cards.map(resolveCard) ?? []) : [],
