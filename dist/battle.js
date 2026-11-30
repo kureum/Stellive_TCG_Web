@@ -208,7 +208,7 @@ function showCard(id, source = null, openTab = true) {
     ["방송 한도", card.maxBroadcastSlots],
   ].filter(([, value]) => Number.isFinite(value));
   const effects = [...(card.effects ?? []), ...(card.active ?? []), ...(card.passive ?? [])];
-  byId("detail").innerHTML = `<img src="${art(id)}" alt="${card.name} 카드"><small class="kind">${kind[card.kind]} · ${card.rarity} ${(card.charm ?? []).join(" / ")}</small><h1>${card.name}</h1><dl>${stats.map(([name, value, original]) => `<div><dt>${name}</dt><dd>${original === undefined ? format(value) : statValue(value, original)}</dd></div>`).join("")}</dl><p class="tags">${(card.hashtags ?? []).join(" ")}</p><div class="effects">${effects.map((effect) => `<p>${formatEffectText(effect)}</p>`).join("")}</div>${detailAction(card, source)}`;
+  byId("detail").innerHTML = `<button type="button" class="detail-preview" aria-label="${card.name} 카드 이미지 확대" aria-haspopup="dialog"><img src="${art(id)}" alt=""></button><small class="kind">${kind[card.kind]} · ${card.rarity} ${(card.charm ?? []).join(" / ")}</small><h1>${card.name}</h1><dl>${stats.map(([name, value, original]) => `<div><dt>${name}</dt><dd>${original === undefined ? format(value) : statValue(value, original)}</dd></div>`).join("")}</dl><p class="tags">${(card.hashtags ?? []).join(" ")}</p><div class="effects">${effects.map((effect) => `<p>${formatEffectText(effect)}</p>`).join("")}</div>${detailAction(card, source)}`;
   document.querySelectorAll("[data-card]").forEach((button) => {
     button.setAttribute("aria-pressed", button.dataset.card === id);
   });
@@ -719,6 +719,23 @@ byId("log-tab").addEventListener("click", () => showTab(true));
 byId("cancel-setup").addEventListener("click", () => closeSetup(true));
 byId("broadcast-setup").addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeSetup(true);
+});
+const cardPreview = byId("card-preview");
+byId("detail").addEventListener("click", (event) => {
+  if (!event.target.closest(".detail-preview") || cardPreview.open) return;
+  const card = cards.get(selection);
+  const image = cardPreview.querySelector("img");
+  image.src = art(card.id);
+  image.alt = `${card.name} 카드`;
+  cardPreview.showModal();
+});
+cardPreview.addEventListener("click", (event) => {
+  if (event.target === cardPreview) cardPreview.close();
+});
+cardPreview.addEventListener("close", () => {
+  if (document.activeElement === document.body && !byId("detail").hidden) {
+    byId("detail").querySelector(".detail-preview")?.focus();
+  }
 });
 byId("close-zone").addEventListener("click", dismissZone);
 byId("zone").addEventListener("cancel", dismissZone);
