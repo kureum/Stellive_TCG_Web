@@ -124,7 +124,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
           id: slotId(other, slot), x: slot.x, y: slot.y, broadcastLocked: match.broadcastLocked(slot), broadcast: cardView(slot.broadcast),
           character: !slot.guest ? null : slot.guest.faceDown ? { faceDown: true } : {
             ...cardView(slot.guest.card), faceDown: false, hp: match.hp(slot), maxHp: match.rawMaxHp(slot), tension: match.tension(slot),
-            controllerId: participantId(slot.guest.side),
+            controllerId: participantId(slot.guest.side), collabSilenced: match.collabSilenced(slot),
           },
           content: slot.content ? { ...cardView(slot.content.card), controllerId: participantId(slot.content.side) } : null,
         })) ?? [],
@@ -147,7 +147,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
         contentChoice: ownChoice,
         contentActions: slots.length ? own.hand.flatMap((card, index) => {
           if (card.kind !== "Content") return [];
-          const targeted = card.contentType === "Lasting" || card.effects?.[0]?.ref === "content.forceOpponentFlipOrSack";
+          const targeted = card.contentType === "Lasting" || ["content.forceOpponentFlipOrSack", "content.silenceCharacterCollabThisTurn"].includes(card.effects?.[0]?.ref);
           const targets = targeted ? slots : [null];
           return targets.flatMap((target) => match.contentError(seat.side, index, target?.slot)
             ? [] : [{ cardInstanceId: card.instanceId, slotId: target?.id ?? null }]);
@@ -251,6 +251,16 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
     return { appliedVersion: room.version, state: snapshot(room, seat) };
   }
 
+  function publishCollab(room, result, sourceSlotId, slotId) {
+    room.lastCollab = {
+      version: room.version + 1, sourceSlotId, slotId, cards: result.cards.map(cardView),
+      before: result.before, tension: result.tension, after: result.after,
+      defeated: result.defeated, counter: result.counter,
+    };
+    room.followup = result.participants.filter((_, index) => !result.defeated[index]).map((guest) => guest.side);
+    advanceCollab(room);
+  }
+
   function play(room, seat, { type, targetId, sourceSlotId, cardInstanceId, followup, movement, contentSelection }) {
     const match = room.match;
     const phase = type === "installBroadcast" ? "setup" : "main";
@@ -275,13 +285,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
       } else {
         const result = match.collab(seat.side, from.side, from.slot, to.side, to.slot);
         if (!result) fail(422, "illegal_collab");
-        room.lastCollab = {
-          version: room.version + 1, sourceSlotId, slotId: targetId, cards: result.cards.map(cardView),
-          before: result.before, tension: result.tension, after: result.after,
-          defeated: result.defeated, counter: result.counter,
-        };
-        room.followup = result.participants.filter((_, index) => !result.defeated[index]).map((guest) => guest.side);
-        advanceCollab(room);
+        publishCollab(room, result, sourceSlotId, targetId);
       }
     } else if (followup) {
       if (type === "useCollabContent") {
@@ -295,7 +299,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
       const index = own.hand.findIndex((card) => card.instanceId === cardInstanceId);
       const card = own.hand[index];
       const ref = card?.effects?.[0]?.ref;
-      const anyPlatform = ["content.forceOpponentFlipOrSack", "content.lockBroadcastIdNoMoveNoKOUntilNextEnd"].includes(ref);
+      const anyPlatform = ["content.forceOpponentFlipOrSack", "content.lockBroadcastIdNoMoveNoKOUntilNextEnd", "content.silenceCharacterCollabThisTurn"].includes(ref);
       const target = anyPlatform ? board(room).find(({ id }) => id === targetId)?.slot : slot;
       const needsSlot = anyPlatform || card?.contentType === "Lasting";
       if (needsSlot ? !target : targetId !== undefined) fail(422, "illegal_content_target");
@@ -315,8 +319,14 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
       const positions = board(room);
       const source = positions.find(({ id }) => id === sourceSlotId)?.slot;
       const target = positions.find(({ id }) => id === targetId)?.slot;
-      const requiresTarget = Boolean(match.effect(source?.guest?.card, "character.active.modifyTaggedOnBoard").tag);
-      if (!source || (requiresTarget ? !target : targetId !== undefined) || !match.useEffect(seat.side, source, target)) fail(422, "illegal_effect");
+      const refs = source?.guest?.card.effects?.map(({ ref }) => ref) ?? [];
+      const forced = refs.includes("character.active.forceBattleTargetAnywhere");
+      const requiresTarget = refs.includes("character.active.modifyTaggedOnBoard");
+      const candidates = forced ? match.characterPublicTargets(seat.side, source) : [];
+      const selected = target ?? (targetId === undefined && candidates.length === 1 ? candidates[0] : null);
+      if (!source || (forced || requiresTarget ? !selected : targetId !== undefined) ||
+          !match.useEffect(seat.side, source, selected)) fail(422, "illegal_effect");
+      if (forced) publishCollab(room, match.afterCollab, positions.find(({ slot }) => slot === selected).id, sourceSlotId);
     } else if (type === "useEffect") {
       const target = board(room).find(({ id }) => id === targetId)?.slot;
       if (!target || !match.useEffect(seat.side, null, target)) fail(422, "illegal_effect");

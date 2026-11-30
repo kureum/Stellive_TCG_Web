@@ -24,7 +24,7 @@ function projectOnlineBattle(state, cards) {
           guest: character && {
             side: character.faceDown ? (hidden ? "player" : "enemy") : sideOf(character.controllerId),
             faceDown: character.faceDown, card: resolveCard(hidden ?? character),
-            hp: character.hp, maxHp: character.maxHp, tension: character.tension,
+            collabSilenced: character.collabSilenced, hp: character.hp, maxHp: character.maxHp, tension: character.tension,
           },
           content: content && { card: resolveCard(content), side: sideOf(content.controllerId) },
         };
@@ -44,6 +44,7 @@ function projectOnlineBattle(state, cards) {
     usedAction: available.finishAction === "end",
     afterCollab: Boolean(state.selectionPlayerId),
     slot: (side, x, y) => players[side].slots.find((slot) => slot.x === x && slot.y === y),
+    collabSilenced: (slot) => Boolean(slot.guest?.collabSilenced),
     broadcastLocked: (slot) => slot.broadcastLocked,
     hp: (slot) => slot.guest.hp,
     rawMaxHp: (slot) => slot.guest.maxHp,

@@ -679,3 +679,25 @@ test("collab retirement permanently reduces the surviving opponent's tension", (
     assert.equal(match.tension(survivor), originalTension - 2);
   }
 });
+
+test("forced incoming collab uses the selected opponent as attacker without spending their movement on survival", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const tabi = rules.inspect(deck("IDOL-STL04"), cards).groups;
+  const match = new BroadcastMatch(tabi, tabi, () => 0);
+  match.phase = "main";
+  const source = match.slot("player", 1, 1);
+  const rival = match.slot("enemy", 1, 1);
+  const hidden = match.slot("enemy", 2, 1);
+  for (const [slot, side] of [[source, "player"], [rival, "enemy"], [hidden, "enemy"]]) {
+    slot.broadcast = cards.get("BRST-STL001");
+    slot.guest = { card: cards.get("CHTR-STR009"), side, faceDown: slot === hidden };
+  }
+  match.players.player.viewers = 20000;
+  assert.deepEqual(match.characterPublicTargets("player", source), [rival]);
+  assert.equal(match.useEffect("player", source, hidden), false);
+  assert.equal(match.useEffect("player", source), true);
+  assert.deepEqual(match.afterCollab.participants, [rival.guest, source.guest]);
+  assert.equal(rival.guest.moved, undefined);
+  assert.equal(match.players.player.viewers, 10000);
+});

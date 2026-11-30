@@ -245,6 +245,10 @@ class BroadcastMatch {
     player.viewers = Math.max(0, player.viewers + gain + this.effectAmount(side, card, loss) + leave);
   }
 
+  collabSilenced(slot) {
+    return slot?.guest?.collabSilencedTurn === this.turn;
+  }
+
   broadcastLocked(slot) {
     return (slot?.broadcastLockUntil ?? 0) >= this.turn;
   }
@@ -261,6 +265,10 @@ class BroadcastMatch {
 
   collab(side, fromSide, from, toSide, to) {
     if (!this.canCollab(side, fromSide, from, toSide, to)) return null;
+    return this.resolveCollab(side, from, to);
+  }
+
+  resolveCollab(side, from, to, forced = false) {
     const guest = from.guest;
     const host = to.guest;
     const hidden = host.faceDown;
@@ -281,7 +289,7 @@ class BroadcastMatch {
     if (result.defeated[1]) this.retire(to);
     if (result.defeated[0]) this.retire(from);
     if (!result.defeated[0]) {
-      guest.moved = this.turn;
+      if (!forced || result.defeated[1]) guest.moved = this.turn;
       if (result.defeated[1] && !this.broadcastLocked(from)) {
         const hp = this.rawHp(from);
         from.guest = null;
@@ -290,7 +298,7 @@ class BroadcastMatch {
         if (this.effect(to.broadcast, "broadcast.always.disableIdolActiveAndLockMoveOnEnter").lockMoveOnEnterUntilNextTurn) {
           guest.lockedUntil = this.turn + 1;
         }
-        this.players[side].viewers += this.effect(from.broadcast, "broadcast.always.gainViewersWhenOccupantLeaves").amount ?? 0;
+        this.players[guest.side].viewers += this.effect(from.broadcast, "broadcast.always.gainViewersWhenOccupantLeaves").amount ?? 0;
       }
     }
     if (result.defeated[0] !== result.defeated[1]) {
@@ -373,6 +381,9 @@ class BroadcastMatch {
     if (ref === "content.removeAllLastingContentsOnBoard") {
       return this.allSlots().some((slot) => slot.content) ? "" : "설치된 지속형 콘텐츠가 없습니다.";
     }
+    if (ref === "content.silenceCharacterCollabThisTurn") {
+      return this.allSlots().includes(slot) && slot.guest && !slot.guest.faceDown ? "" : "앞면 캐릭터를 선택하세요.";
+    }
     if (ref === "content.forceOpponentFlipOrSack") {
       const opponent = this.opponent(side);
       return this.allSlots().includes(slot) && slot.guest?.side === opponent && slot.guest.faceDown
@@ -407,6 +418,9 @@ class BroadcastMatch {
         this.startPeek(side, card.effects[0].params, "Character", true);
       } else if (ref === "content.invertNegativeAmountForTagThisTurn") {
         player.negativeInvert = { tag: card.effects[0].params.tag, turn: this.turn };
+      } else if (ref === "content.silenceCharacterCollabThisTurn") {
+        slot.guest.collabSilencedTurn = this.turn;
+        this.log.unshift(`‘${slot.guest.card.name}’ · 이번 턴 합방 전후 효과 제한.`);
       } else if (ref === "content.forceOpponentFlipOrSack") {
         const opponent = this.opponent(side);
         const cost = slot.guest.card.appearCost * 2;
@@ -637,6 +651,9 @@ class BroadcastMatch {
     const guest = source?.guest;
     if (!this.actionReady(side) || !this.allSlots().includes(source) || guest?.side !== side || guest.faceDown ||
         guest.activeUsedTurn === this.turn || this.players[side].viewers < (guest.card.activeCost ?? 0)) return [];
+    if (guest.card.effects?.some(({ ref }) => ref === "character.active.forceBattleTargetAnywhere")) {
+      return this.allSlots().filter((slot) => slot.guest && !slot.guest.faceDown && slot.guest.side !== side);
+    }
     const effect = this.effect(guest.card, "character.active.modifyTaggedOnBoard");
     return effect.tag ? this.allSlots().filter((slot) => slot.guest && !slot.guest.faceDown &&
       this.tagged(slot.guest.card, effect.tag)) : [];
@@ -666,6 +683,16 @@ class BroadcastMatch {
       this.usedAction = true;
       this.contentChoice = { side, kind: "discard", remaining: 1, searchTag,
         activationCost: source.guest.card.activeCost ?? 0 };
+      return true;
+    }
+    if (source?.guest?.card.effects?.some(({ ref }) => ref === "character.active.forceBattleTargetAnywhere")) {
+      const targets = this.characterPublicTargets(side, source);
+      const attacker = target ?? (targets.length === 1 ? targets[0] : null);
+      if (!targets.includes(attacker)) return false;
+      this.players[side].viewers -= source.guest.card.activeCost ?? 0;
+      source.guest.activeUsedTurn = this.turn;
+      this.log.unshift(`‘${source.guest.card.name}’ 효과 · ‘${attacker.guest.card.name}’을 합방에 초대.`);
+      this.resolveCollab(side, attacker, source, true);
       return true;
     }
     if (source && this.effect(source.guest?.card, "character.active.modifyTaggedOnBoard").tag) {

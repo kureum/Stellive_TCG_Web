@@ -130,7 +130,10 @@ function drawSide(key) {
     const content = slot.content
       ? cardButton(slot.content.card.id, slot.content.side === "enemy", `data-platform-owner="${slot.content.side}"`,
         false, guest ? "slot-content-card tucked" : "slot-content-card") : "";
-    const locked = match.broadcastLocked(slot) ? '<span class="slot-lock">이동·합방 퇴장 방지</span>' : "";
+    const labels = [];
+    if (match.broadcastLocked(slot)) labels.push("이동·합방 퇴장 방지");
+    if (match.collabSilenced(slot)) labels.push("합방 전후 효과 제한");
+    const locked = labels.length ? `<span class="slot-lock">${labels.join(" · ")}</span>` : "";
     return `<div class="slot occupied${highlighted ? " can-target" : ""}" ${coordinate} data-target-kind="${highlighted ?? ""}">
       <div class="slot-art">${broadcast}${content}${character}</div>
       ${stats}${locked}${status ? `<div class="slot-controls">${status}</div>` : ""}
@@ -429,9 +432,10 @@ function useDetail() {
     const ref = card.effects?.[0]?.ref;
     const forcedFlip = ref === "content.forceOpponentFlipOrSack";
     const lock = ref === "content.lockBroadcastIdNoMoveNoKOUntilNextEnd";
-    if (card.contentType === "Lasting" || forcedFlip) {
+    const silence = ref === "content.silenceCharacterCollabThisTurn";
+    if (card.contentType === "Lasting" || forcedFlip || silence) {
       target = { type: "content", index: source.index, hint: forcedFlip
-        ? "상대가 컨트롤하는 뒷면 캐릭터를 선택하세요." : lock ? "잠글 방송 슬롯을 선택하세요." : "설치할 내 방송 슬롯을 선택하세요." };
+        ? "상대가 컨트롤하는 뒷면 캐릭터를 선택하세요." : lock ? "잠글 방송 슬롯을 선택하세요." : silence ? "합방 전후 효과를 제한할 앞면 캐릭터를 선택하세요." : "설치할 내 방송 슬롯을 선택하세요." };
     } else {
       byId("zone-title").textContent = "콘텐츠 사용";
       byId("zone-cards").innerHTML = `<p>‘${card.name}’을 사용하시겠습니까?</p><button class="primary" data-confirm-content="${source.index}">사용</button>`;
@@ -440,11 +444,14 @@ function useDetail() {
     }
   } else if (source.slot?.guest?.faceDown) {
     target = { type: "flip", slot: source.slot, hint: "플립 출연할 슬롯을 확인하세요." };
-  } else if (source.slot && match.characterPublicTargets("player", source.slot).length) {
+  } else if (source.slot && match.characterPublicTargets("player", source.slot).length &&
+      !(card.effects?.some(({ ref }) => ref === "character.active.forceBattleTargetAnywhere") &&
+        match.characterPublicTargets("player", source.slot).length === 1)) {
     target = { type: "effect", source: source.slot, hint: "효과를 적용할 캐릭터를 선택하세요." };
   } else if (source.slot) {
     if (online) sendOnline({ type: "useCharacterEffect", sourceSlotId: source.slot.id });
     else if (match.useEffect("player", source.slot)) {
+      if (match.afterCollab) return openCollab(match.afterCollab);
       completeLocalAction();
       render();
       if (match.contentChoice) updateContentChoice();
@@ -682,6 +689,7 @@ document.addEventListener("click", (event) => {
         if (changed) resolveLocalReaction();
       } else if (action === "effect") {
         changed = match.useEffect("player", target.source, slot);
+        if (changed && match.afterCollab) return openCollab(match.afterCollab);
       } else if (action === "flip") {
         changed = match.flip("player", slot);
       } else if (action === "move") {

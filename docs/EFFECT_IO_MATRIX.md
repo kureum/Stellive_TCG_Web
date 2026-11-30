@@ -6,7 +6,7 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 
 ## 남은 카드
 
-현재 웹 카드 43장 중 **14장**에 미구현 또는 부분 구현 효과가 있다. 이 중 3장은 임시 판정으로 구현했으며, 덱 확인 카드 2장과 방송 잠금 카드 1장의 문구·Unity 차이 판정이 남았다. **18장**은 구현 경로가 있으며 카드별 검수 또는 Unity 판정 대조가 남았다. 나머지는 관련 경로를 검증한 10장과 효과가 없는 저스트 채팅 1장이다. 여러 효과를 가진 카드는 한 번만 집계했다.
+현재 웹 카드 43장 중 **13장**에 미구현 또는 부분 구현 효과가 있다. 이 중 3장은 임시 판정으로 구현했으며, 덱 확인 카드 2장과 방송 잠금 카드 1장의 문구·Unity 차이 판정이 남았다. **19장**은 구현 경로가 있으며 카드별 검수 또는 Unity 판정 대조가 남았다. 나머지는 관련 경로를 검증한 10장과 효과가 없는 저스트 채팅 1장이다. 여러 효과를 가진 카드는 한 번만 집계했다.
 
 
 | effectRef | 타이밍 | 카드 ID | Unity 분류 / 우선순위 | 웹 상태 |
@@ -20,7 +20,7 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `character.active.adjacentHpDownAndTensionUpForTag` | CharacterActive | CHTR-PST002 | AutoPublicMultiTargetDelta / A | Unity 기준 인접 앞면 #타비 전체 처리 · 복수 대상 및 비용 자동 검증. |
 | `character.active.adjacentOppCollabTensionDeltaThisTurn` | CharacterActive | CHTR-STR007 | PersistentStatus / D | 엔진 검증 · 인접 상대 전체, 비용과 턴 만료. |
 | `character.active.discardOneThenFetchContentByTagFromDeck` | CharacterActive | CHTR-STR008 | PrivateSelection / C | 구현 연결 · 버릴 카드 선택 후 비공개 덱 탐색. 개별 검수 대기. |
-| `character.active.forceBattleTargetAnywhere` | CharacterActive | CHTR-STR009 | PublicSelectionAutoSingle / B | NOT_STARTED |
+| `character.active.forceBattleTargetAnywhere` | CharacterActive | CHTR-STR009 | PublicSelectionAutoSingle / B | 구현 연결 · 상대 앞면 대상 선택 또는 단일 후보 자동 확정. 대상이 공격자로 합방. 상세 검수 대기. |
 | `character.active.modifyTaggedOnBoard` | CharacterActive | CHTR-PST007 | PublicSelection / B | 구현 연결 · 공개 대상 1체의 텐션과 최대 체력 변경. 현재 체력 유지. 개별 검수 대기. |
 | `character.active.peekTopAndTakeTaggedContents` | CharacterActive | CHTR-STR005 | PrivateSelection / C | 부분 구현 · 본인에게만 확인 카드 표시. Unity 기준 1장 선택 후 나머지 순서 유지. 문구 차이 확인 필요. |
 | `character.fetchCardsToHandByTags` | OnAppear | CHTR-STR002 | PrivateSelection / C | 구현 연결 · 출연 후 비공개 덱 탐색. 개별 검수 대기. |
@@ -49,7 +49,7 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `content.redrawIfBehindAndUniverseOnly` | Content | CNTS-STR006 | PrivateSelection / C | 온라인 명령 연결 · Unity 조건 대조 대기 |
 | `content.removeAllLastingContentsOnBoard` | Content | CNTS-STR010 | SimplePublicDelta / A | 온라인 명령 연결 · 개별 검증 대기 |
 | `content.returnUpToNFromRestToDeck` | Content | CNTS-STR016 | DeckOrderAuthoritySelection / C | 온라인 HTTP 검증 · 휴식 존 선택 및 조기 완료 |
-| `content.silenceCharacterCollabThisTurn` | Content | CNTS-STR009 | PersistentStatusSelection / D | NOT_STARTED |
+| `content.silenceCharacterCollabThisTurn` | Content | CNTS-STR009 | PersistentStatusSelection / D | 부분 구현 · 앞면 대상 지정, 카드 이동 시 상태 유지, 턴 만료. 합방 전후 캐릭터 효과 차단 연결 대기. |
 | `idol.active.callFromRestByTagThenDonateViewers` | IdolActive | IDOL-STL09 | MultiStepRestZoneSelection / F | NOT_STARTED |
 | `idol.active.fetchTabiOrRestBoongAndFetchBoth` | IdolActive | IDOL-STL04 | PrivateSelection / C | NOT_STARTED |
 | `idol.active.fullHealOneControlled` | IdolActive | IDOL-STL10 | PublicSelection / B | 온라인 HTTP 검증 · 서버 대상 검증 및 비용 차감. 기존 웹 대상 선택 유지. Unity는 단일 후보를 자동 확정. |
