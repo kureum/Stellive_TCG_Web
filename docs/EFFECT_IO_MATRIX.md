@@ -6,7 +6,7 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 
 ## 남은 카드
 
-현재 웹 카드 43장 중 **18장**에 미구현 또는 부분 구현 효과가 있다. **15장**은 구현 경로가 있지만 효과별 검수 또는 Unity 판정 대조가 남았다. 나머지는 관련 경로를 검증한 9장과 효과가 없는 저스트 채팅 1장이다. 여러 효과가 있는 카드는 가장 작업이 많이 남은 효과 기준으로 한 번만 집계했다.
+현재 웹 카드 43장 중 **17장**에 미구현 또는 부분 구현 효과가 있다. **15장**은 구현 경로가 있지만 효과별 검수 또는 Unity 판정 대조가 남았다. 나머지는 관련 경로를 검증한 10장과 효과가 없는 저스트 채팅 1장이다. 여러 효과가 있는 카드는 가장 작업이 많이 남은 효과 기준으로 한 번만 집계했다.
 
 
 | effectRef | 타이밍 | 카드 ID | Unity 분류 / 우선순위 | 웹 상태 |
@@ -33,7 +33,7 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `character.passive.viewersBonusIfAdjacentToTag` | Passive | CHTR-PST005 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `character.rest.gainViewers` | Rest | CHTR-PST003 | SimplePublicDelta / A | INTEGRATED (로컬) |
 | `character.rest.loseViewers` | Rest | CHTR-PST004 | SimplePublicDelta / A | INTEGRATED (로컬) |
-| `character.rest.reduceOpponentCollabTensionOnCollab` | Rest | CHTR-PST006 | PersistentStatus / D | NOT_STARTED |
+| `character.rest.reduceOpponentCollabTensionOnCollab` | Rest | CHTR-PST006 | PersistentStatus / D | 엔진 검증 · 합방으로 휴식 시 생존 상대의 텐션 영구 감소. |
 | `content.collabClicheSpendBuffRefund` | PreCollab | CNTS-STR014 | ManualTriggerCandidate / F | NOT_STARTED |
 | `content.drawThenDiscard` | Content | CNTS-STR012 | PrivateSelection / C | 온라인 검증 · 선택권자 전용 후보, 새로고침 후 선택 재개 |
 | `content.forbidOpponentAttackUntilNextTurn` | PostCollab | CNTS-STR013 | PersistentStatus / D | INTEGRATED (로컬) |

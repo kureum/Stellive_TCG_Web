@@ -650,3 +650,32 @@ test("negative effect inversion applies only to the activating side's tagged sou
   match.turn++;
   assert.equal(match.effectAmount("player", tagged, -2), -2);
 });
+
+test("collab retirement permanently reduces the surviving opponent's tension", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const rin = rules.inspect(deck("IDOL-STL10"), cards).groups;
+  for (const retireAttacker of [true, false]) {
+    const match = new BroadcastMatch(rin, rin, () => 0);
+    match.phase = "main";
+    match.turn = 2;
+    const attacker = match.slot("player", 2, 2);
+    const defender = match.slot("enemy", 2, 2);
+    const retiring = retireAttacker ? attacker : defender;
+    const surviving = retireAttacker ? defender : attacker;
+    for (const [slot, side] of [[attacker, "player"], [defender, "enemy"]]) {
+      slot.broadcast = cards.get("BRST-STL001");
+      slot.guest = {
+        card: cards.get(slot === retiring ? "CHTR-PST006" : "CHTR-PST004"),
+        side, appeared: 1, faceDown: false,
+      };
+    }
+    const originalTension = match.tension(surviving);
+    const result = match.collab("player", "player", attacker, "enemy", defender);
+    assert.deepEqual(result.defeated, [retireAttacker, !retireAttacker]);
+    const survivor = match.slot("enemy", 2, 2);
+    assert.equal(match.tension(survivor), originalTension - 2);
+    match.turn++;
+    assert.equal(match.tension(survivor), originalTension - 2);
+  }
+});

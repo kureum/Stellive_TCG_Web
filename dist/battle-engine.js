@@ -282,6 +282,17 @@ class BroadcastMatch {
         this.players[side].viewers += this.effect(from.broadcast, "broadcast.always.gainViewersWhenOccupantLeaves").amount ?? 0;
       }
     }
+    if (result.defeated[0] !== result.defeated[1]) {
+      const defeated = result.defeated[0] ? guest : host;
+      const survivor = result.defeated[0] ? host : guest;
+      const amount = this.effect(defeated.card, "character.rest.reduceOpponentCollabTensionOnCollab").amount ?? 0;
+      if (amount > 0) {
+        const previous = survivor.card.tension + (survivor.tensionDelta ?? 0);
+        const next = Math.max(0, previous - amount);
+        survivor.tensionDelta = next - survivor.card.tension;
+        this.log.unshift(`‘${defeated.card.name}’ 휴식 효과 · ‘${survivor.card.name}’ 합방 텐션 ${previous - next} 감소.`);
+      }
+    }
     this.usedAction = true;
     this.afterCollab = result;
     this.log.unshift(`‘${guest.card.name}’ · ‘${host.card.name}’ 합방 종료.`);

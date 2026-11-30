@@ -87,3 +87,53 @@
 .scene-page .primary,.deck-page .primary {color:#fff;background:#624ba9;border-color:#624ba9}
 .scene-page .primary:hover,.deck-page .primary:hover {background:#503c90}
 .scene-page .scene-panel,.deck-page .deck-panel {border-radius:14px}
+
+/* Light glass surfaces for the battle scene. */
+.battle-page {
+  color-scheme:light;--text:#25243d;--muted:#575970;--line:#d9d8ef;--violet:#523e94;
+  min-height:100svh;background:radial-gradient(ellipse at 83% 15%,#f9e8f5,transparent 42%),
+    radial-gradient(ellipse at 10% 5%,#e5e9fc,transparent 54%),#f8f7fd;color:var(--text);
+}
+.battle-page #battle {
+  --player-accent:#22618b;--enemy-accent:#9a355b;border-color:#c9c5e3;
+  background:repeating-linear-gradient(150deg,transparent 0 112px,#827ab813 113px 114px,transparent 115px 178px),
+    linear-gradient(165deg,#fff9,#f6f3fe);box-shadow:0 10px 28px #48407515;
+}
+.battle-page .enemy {background:linear-gradient(#f8eaf3cc,#f8eaf346)}
+.battle-page .player {background:linear-gradient(#e9f5fc36,#e3f0f8ab)}
+.battle-page .player .lanes {border-top-color:#a79bcf}
+.battle-page .turn,.battle-page .player-idol,.battle-page .hand-band {background:#faf9ff;border-color:#d9d8ea;color:var(--text)}
+.battle-page .turn strong {background:#e9e2fa;color:#493281;border-color:#c5b7e8}
+.battle-page .match-note {background:#eeedf9;color:#414767}
+.battle-page .slot {background:#ffffffb5;border-color:#c1c5e3}
+.battle-page .slot.empty {background:#e9e8f49c;border-color:#adb3d2}
+.battle-page .slot.occupied {border-bottom-color:var(--accent)}
+.battle-page .empty-mark {color:#716591}
+.battle-page .slot>.stats {color:#272847;background:#fffffff0;border:1px solid #d8d6e9;box-shadow:0 2px 7px #46426d15}
+.battle-page .stat-raised {color:#1e5e91}
+.battle-page .stat-lowered {color:#a22d55}
+.battle-page .zone-btn,.battle-page .quiet {color:#42356e;background:#f6f2ff;border-color:#d1c7ea}
+.battle-page :is(.zone-btn,.quiet):hover {background:#eae3fc;border-color:#9f90ce}
+.battle-page .primary {color:#fff;background:#624ba9;border-color:#624ba9}
+.battle-page .primary:hover {background:#503c90}
+.battle-page #end:disabled {color:#51546a;background:#e4e4ef;border-color:#bfc3d5;opacity:1}
+.battle-page .slot-action {color:#483480;background:#efe8ff;border-color:#a79bd8}
+.battle-page .slot.can-target {--target-glow:#2369a8;border-color:var(--target-glow)}
+.battle-page .slot[data-target-kind=collab] {--target-glow:#b13e68}
+.battle-page .slot-target span {background:#fff;color:var(--target-glow);box-shadow:0 1px 6px #423b6030}
+.battle-page .sidebar,.battle-page .broadcast-setup,.battle-page dialog:not(#broadcast-intro) {background:#fff;border-color:#d2cbe9;box-shadow:0 10px 28px #4840751c}
+.battle-page .tabs,.battle-page .broadcast-setup-header {background:#f1edf9;border-color:var(--line)}
+.battle-page .tabs button[aria-pressed=true] {color:#493281;border-color:#6a52ae}
+.battle-page .kind,.battle-page .tags,.battle-page #history {color:#524465}
+.battle-page .detail dl div,.battle-page .broadcast-choice {background:#f1eef9;border-color:#dcd7ec}
+.battle-page .broadcast-choice-name:is(:hover,[aria-pressed=true]) {color:#533798}
+.battle-page .collab-impact {color:#6e55b9}
+.battle-page .collab-card img {box-shadow:0 6px 16px #34305534}
+.battle-page .battle-result[data-outcome=win] {--result-color:#1d6492}
+.battle-page .battle-result[data-outcome=lose] {--result-color:#a4355c}
+.battle-page .battle-result[data-outcome=draw] {--result-color:#504b70}
+.battle-page .battle-result::backdrop,.battle-page dialog:not(#broadcast-intro)::backdrop {background:#22213e85}
+.battle-page #battle-handoff {color:#22618b;background:#fffffff2;box-shadow:0 6px 18px #37345e26}
+.battle-page #battle-handoff[data-side=enemy] {color:#9a355b}
+.battle-page #broadcast-intro {color:#eaf1ff}
+.battle-page :focus-visible {outline:2px solid #614ba7;outline-offset:3px}
