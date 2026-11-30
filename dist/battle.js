@@ -18,6 +18,7 @@ const playerDeck = savedDeck && !savedDeck.error ? savedDeck.groups : deckRules.
 const enemyDeck = deckRules.reviewDeck("IDOL-STL10", cards, catalog);
 let match;
 let opponentTimer;
+let practiceResultShown = false;
 let selection;
 let target;
 let setupSlot;
@@ -287,6 +288,10 @@ function render() {
   byId("hand").innerHTML = player.hand.map((card, index) => cardButton(card.id, false, `data-hand-index="${index}"`)).join("");
   byId("hand-count").textContent = player.hand.length + "장";
   if (selection) showCard(selection, detailSource, false);
+  if (!online && match.phase === "finished" && !practiceResultShown) {
+    practiceResultShown = true;
+    showBattleResult(match.winner === "player" ? "win" : "lose", "시청자 10만 명 달성");
+  }
   const frame = previousFrame;
   if (present) requestAnimationFrame(() => {
     if (previousFrame === frame) battlePresentation.update(previous, frame, before);
@@ -324,6 +329,7 @@ function waitForOpponent() {
 }
 
 function reset() {
+  practiceResultShown = false;
   if (byId("collab-window").open) byId("collab-window").close();
   if (byId("zone").open) byId("zone").close();
   byId("close-zone").hidden = false;
@@ -908,17 +914,24 @@ function exitOnline(href) {
 }
 
 function showOnlineResult() {
-  for (const id of ["zone", "collab-window", "battle-surrender"]) byId(id).close();
   const won = snapshot.winnerId === snapshot.selfId;
   const draw = !snapshot.winnerId;
-  const dialog = byId("battle-result");
-  dialog.dataset.outcome = draw ? "draw" : won ? "win" : "lose";
-  byId("result-heading").textContent = draw ? "Draw" : won ? "Win!" : "Lose…";
-  byId("result-reason").textContent = snapshot.endReason === "surrender" ? (won ? "상대가 항복했습니다." : "항복했습니다.")
+  const reason = snapshot.endReason === "surrender" ? (won ? "상대가 항복했습니다." : "항복했습니다.")
     : snapshot.endReason === "disconnect" ? (draw ? "재접속 유예가 동시에 끝났습니다."
       : won ? "상대의 재접속 유예가 끝났습니다." : "재접속 유예가 끝났습니다.")
     : "시청자 10만 명 달성";
-  if (!dialog.open) dialog.showModal();
+  showBattleResult(draw ? "draw" : won ? "win" : "lose", reason);
+}
+
+function showBattleResult(outcome, reason) {
+  const dialog = byId("battle-result");
+  if (dialog.open) return;
+  for (const id of ["zone", "collab-window", "battle-surrender", "card-preview", "broadcast-intro"]) byId(id).close();
+  dialog.dataset.outcome = outcome;
+  byId("result-heading").textContent = { win: "WIN", lose: "LOSE...", draw: "Draw" }[outcome];
+  byId("result-reason").textContent = reason;
+  byId("result-exit").textContent = online ? "로비로 돌아가기" : "닫기";
+  dialog.showModal();
 }
 
 async function refreshOnline() {
@@ -1004,8 +1017,6 @@ function startOnline() {
   });
   byId("battle-surrender").addEventListener("cancel", () => { exitAfterResult = "../lobby/"; });
   byId("surrender-confirm").addEventListener("click", () => sendOnline({ type: "surrender" }));
-  byId("battle-result").addEventListener("cancel", (event) => event.preventDefault());
-  byId("result-exit").addEventListener("click", () => exitOnline(exitAfterResult));
   window.addEventListener("online", refreshOnline);
   window.addEventListener("pageshow", refreshOnline);
   setInterval(refreshOnline, 850);
@@ -1013,6 +1024,14 @@ function startOnline() {
   refreshOnline();
   if (parameters.has("intro")) battlePresentation.intro();
 }
+
+byId("battle-result").addEventListener("cancel", (event) => {
+  if (online) event.preventDefault();
+});
+byId("result-exit").addEventListener("click", () => {
+  if (online) exitOnline(exitAfterResult);
+  else byId("battle-result").close();
+});
 
 if (online) startOnline();
 else {
