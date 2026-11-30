@@ -30,7 +30,7 @@
 <aside class="sidebar" aria-label="카드 정보 및 대전 기록">
   <div class="tabs" role="group" aria-label="사이드 패널"><button id="detail-tab" aria-pressed="true">카드 상세</button><button id="log-tab" aria-pressed="false">대전 기록</button></div>
   <div id="detail" class="detail" aria-live="polite"></div>
-  <div id="log" class="detail" hidden><ol id="history"></ol></div>
+  <div id="log" class="detail" role="region" aria-labelledby="log-tab" tabindex="0" hidden><ol id="history"></ol></div>
 </aside>
 </main>
 <dialog id="zone"><header><h2 id="zone-title"></h2><button class="quiet" id="close-zone">닫기</button></header><div id="zone-cards"></div></dialog>

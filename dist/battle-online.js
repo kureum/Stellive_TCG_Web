@@ -17,10 +17,10 @@ function projectOnlineBattle(state, cards) {
       broadcasts: own ? state.private.broadcasts.map(resolveCard) : { length: participant.broadcastDeckCount },
       main: { length: participant.deckCount },
       rest: participant.rest.map(resolveCard),
-      slots: participant.slots.map(({ id, x, y, broadcast, character, content }) => {
+      slots: participant.slots.map(({ id, x, y, broadcast, character, content, broadcastLocked }) => {
         const hidden = ownFaceDown.get(id);
         const slot = {
-          id, x, y, broadcast: resolveCard(broadcast),
+          id, x, y, broadcastLocked, broadcast: resolveCard(broadcast),
           guest: character && {
             side: character.faceDown ? (hidden ? "player" : "enemy") : sideOf(character.controllerId),
             faceDown: character.faceDown, card: resolveCard(hidden ?? character),
@@ -44,6 +44,7 @@ function projectOnlineBattle(state, cards) {
     usedAction: available.finishAction === "end",
     afterCollab: Boolean(state.selectionPlayerId),
     slot: (side, x, y) => players[side].slots.find((slot) => slot.x === x && slot.y === y),
+    broadcastLocked: (slot) => slot.broadcastLocked,
     hp: (slot) => slot.guest.hp,
     rawMaxHp: (slot) => slot.guest.maxHp,
     tension: (slot) => slot.guest.tension,

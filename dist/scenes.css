@@ -137,3 +137,18 @@
 .battle-page #battle-handoff[data-side=enemy] {color:#9a355b}
 .battle-page #broadcast-intro {color:#eaf1ff}
 .battle-page :focus-visible {outline:2px solid #614ba7;outline-offset:3px}
+
+
+.battle-page #log {
+  max-block-size:clamp(220px,60dvh,560px);
+  overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
+  scrollbar-width:thin;scrollbar-color:#a798cb #f2edf9;
+}
+.battle-page #history {display:grid;gap:8px;list-style:none;padding:0;margin:0}
+.battle-page #history li {
+  padding:10px 12px;border:1px solid #ded9ee;border-inline-start:3px solid #ad9ecd;
+  border-radius:8px;background:#f8f6fc;color:#332c4a;line-height:1.5;overflow-wrap:anywhere;
+}
+.battle-page #history li:first-child {background:#efe9fb;border-inline-start-color:#6a52ae}
+.battle-page #log:focus-visible {outline-offset:-3px}
+.battle-page .slot-lock {position:absolute;z-index:4;inset:4px auto auto 4px;padding:2px 4px;border-radius:4px;border:1px solid #cab9e6;background:#f2eafb;color:#533980;font-size:clamp(.55rem,1.05vw,.67rem);pointer-events:none}

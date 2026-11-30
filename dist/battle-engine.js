@@ -157,7 +157,7 @@ class BroadcastMatch {
     const guest = from?.guest;
     if (this.phase !== "main" || this.actor !== side || this.usedAction || guest?.side !== side ||
         !this.players[fromSide]?.slots.includes(from) || !this.players[toSide]?.slots.includes(to) ||
-        !this.canStartFrom(side, from) ||
+        !this.canStartFrom(side, from) || this.broadcastLocked(from) ||
         !to?.broadcast || to.guest) return false;
     if (guest.card.effects?.some((effect) => effect.ref === "character.passive.doubleStepMoveNoJump")) return false;
     return fromSide === toSide ? this.adjacent(from, to) : from.y === 2 && to.y === 2 && from.x + to.x === 4;
@@ -245,6 +245,14 @@ class BroadcastMatch {
     player.viewers = Math.max(0, player.viewers + gain + this.effectAmount(side, card, loss) + leave);
   }
 
+  broadcastLocked(slot) {
+    return (slot?.broadcastLockUntil ?? 0) >= this.turn;
+  }
+
+  preventLockedCollabKO(slot, location = slot) {
+    if (this.broadcastLocked(slot) && this.hp(slot, location) <= 0) slot.guest.hp = 1;
+  }
+
   canStayAtZero(slot) {
     const { card, side } = slot.guest;
     const passive = this.players[side].idol.passive?.find((effect) => effect.ref === "idol.passive.collabNoKOByTag");
@@ -261,10 +269,12 @@ class BroadcastMatch {
       before: [this.hp(from, to), this.hp(to)], tension: [this.tension(from, to), this.tension(to)],
       counter: false, defeated: [false, false] };
     to.guest.hp = Math.max(0, this.rawHp(to) - result.tension[0] * (hidden ? 2 : 1));
+    this.preventLockedCollabKO(to);
     result.defeated[1] = this.hp(to) <= 0 && !this.canStayAtZero(to);
     result.counter = !hidden && !result.defeated[1];
     if (result.counter) {
       from.guest.hp = Math.max(0, this.rawHp(from) - result.tension[1]);
+      this.preventLockedCollabKO(from, to);
       result.defeated[0] = this.hp(from, to) <= 0 && !this.canStayAtZero(from);
     }
     result.after = [this.hp(from, to), this.hp(to)];
@@ -272,7 +282,7 @@ class BroadcastMatch {
     if (result.defeated[0]) this.retire(from);
     if (!result.defeated[0]) {
       guest.moved = this.turn;
-      if (result.defeated[1]) {
+      if (result.defeated[1] && !this.broadcastLocked(from)) {
         const hp = this.rawHp(from);
         from.guest = null;
         to.guest = guest;
@@ -348,6 +358,11 @@ class BroadcastMatch {
     if (card.contentType === "Collab") return "이 콘텐츠는 지정된 합방 타이밍에 사용합니다.";
     if (player.viewers < card.cost) return "콘텐츠에 필요한 시청자가 부족합니다.";
     const ref = card.effects?.[0]?.ref;
+    if (ref === "content.lockBroadcastIdNoMoveNoKOUntilNextEnd") {
+      const tag = this.effect(card, ref).requireTag;
+      const controlsTag = this.allSlots().some(({ guest }) => guest?.side === side && !guest.faceDown && this.tagged(guest.card, tag));
+      return controlsTag && this.allSlots().includes(slot) && slot.broadcast ? "" : "앞면 #타비를 컨트롤한 상태에서 방송 슬롯을 선택하세요.";
+    }
     if (ref === "content.lasting.buffTagTensionAndHp") {
       return player.slots.includes(slot) && slot.broadcast && !slot.content ? "" : "콘텐츠가 없는 내 방송 슬롯을 선택하세요.";
     }
@@ -381,7 +396,10 @@ class BroadcastMatch {
     player.viewers -= card.cost;
     const ref = card.effects[0].ref;
     const previousRestCount = player.rest.length;
-    if (card.contentType === "Lasting") {
+    if (ref === "content.lockBroadcastIdNoMoveNoKOUntilNextEnd") {
+      slot.broadcastLockUntil = this.turn + 1;
+      player.rest.push(card);
+    } else if (card.contentType === "Lasting") {
       slot.content = { card, side };
     } else {
       player.rest.push(card);
@@ -430,7 +448,7 @@ class BroadcastMatch {
       }
     }
     this.usedAction = true;
-    this.log.unshift(`‘${card.name}’ ${card.contentType === "Lasting" ? "설치" : "사용"}.`);
+    this.log.unshift(`‘${card.name}’ ${card.contentType === "Lasting" && ref !== "content.lockBroadcastIdNoMoveNoKOUntilNextEnd" ? "설치" : "사용"}.`);
     return true;
   }
 

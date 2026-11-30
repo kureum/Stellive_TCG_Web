@@ -6,7 +6,7 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 
 ## 남은 카드
 
-현재 웹 카드 43장 중 **14장**에 미구현 또는 부분 구현 효과가 있다. 이 중 2장은 덱 확인 구현 경로가 있으며, 카드 문구와 Unity의 선택 수·정렬 차이 판정이 남았다. **18장**은 구현 경로가 있으며 카드별 검수 또는 Unity 판정 대조가 남았다. 나머지는 관련 경로를 검증한 10장과 효과가 없는 저스트 채팅 1장이다. 여러 효과를 가진 카드는 한 번만 집계했다.
+현재 웹 카드 43장 중 **14장**에 미구현 또는 부분 구현 효과가 있다. 이 중 3장은 임시 판정으로 구현했으며, 덱 확인 카드 2장과 방송 잠금 카드 1장의 문구·Unity 차이 판정이 남았다. **18장**은 구현 경로가 있으며 카드별 검수 또는 Unity 판정 대조가 남았다. 나머지는 관련 경로를 검증한 10장과 효과가 없는 저스트 채팅 1장이다. 여러 효과를 가진 카드는 한 번만 집계했다.
 
 
 | effectRef | 타이밍 | 카드 ID | Unity 분류 / 우선순위 | 웹 상태 |
@@ -41,7 +41,7 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `content.forceOpponentSummonOrSackFromHand` | Content | CNTS-STR011 | PrivateSelection / C | 온라인 명령 연결 · 무작위 공개, 가능한 출연 거절 차단, 불가능 시 휴식 존 이동 검증. |
 | `content.invertNegativeAmountForTagThisTurn` | Content | CNTS-STR001 | PersistentStatus / D | 엔진 검증 · 이번 턴에 내 #뿡댕이 효과가 발생시키는 음수 수치 반전. |
 | `content.lasting.buffTagTensionAndHp` | Content | CNTS-STR015 | PersistentStatus / D | 온라인 HTTP 검증 · 슬롯 설치 및 #린 체력 보정 |
-| `content.lockBroadcastIdNoMoveNoKOUntilNextEnd` | Content | CNTS-STR003 | PersistentStatus / D | NOT_STARTED |
+| `content.lockBroadcastIdNoMoveNoKOUntilNextEnd` | Content | CNTS-STR003 | PersistentStatus / D | 부분 구현 · 슬롯 잠금 및 합방 KO 방지 연결. 대상 조건과 휴식 존 이동 시점 판정 대기 |
 | `content.moveOwnCharToEmptyOrBattleIfTagged` | Content | CNTS-STR002 | PublicSelection / B | NOT_STARTED |
 | `content.peekTopAndTakeTaggedCharacterOrBottom` | Content | CNTS-STR004 | PrivateSelection / C | 부분 구현 · 양측 확인 및 본인 선택. Unity 기준 1장 선택 후 나머지 순서 유지. 문구 차이 확인 필요. |
 | `content.postCollabHealOwnParticipant` | PostCollab | CNTS-STR008 | ManualTriggerCandidate / F | INTEGRATED (로컬) |

@@ -121,7 +121,7 @@ function drawSide(key) {
         status = mark("collab", "합방");
       }
     } else if (target?.type === "content" && !match.contentError("player", target.index, slot)) {
-      status = buttonForSlot("content", key, slot, match.players.player.hand[target.index].contentType === "Lasting" ? "콘텐츠 설치" : "대상 선택");
+      status = buttonForSlot("content", key, slot, match.players.player.hand[target.index].effects?.[0]?.ref === "content.lasting.buffTagTensionAndHp" ? "콘텐츠 설치" : "대상 선택");
     } else if (target?.type === "effect" && (target.source
         ? match.characterPublicTargets("player", target.source).includes(slot) : !match.effectError("player", null, slot))) {
       status = buttonForSlot("effect", key, slot, "대상 선택");
@@ -130,9 +130,10 @@ function drawSide(key) {
     const content = slot.content
       ? cardButton(slot.content.card.id, slot.content.side === "enemy", `data-platform-owner="${slot.content.side}"`,
         false, guest ? "slot-content-card tucked" : "slot-content-card") : "";
+    const locked = match.broadcastLocked(slot) ? '<span class="slot-lock">이동·합방 퇴장 방지</span>' : "";
     return `<div class="slot occupied${highlighted ? " can-target" : ""}" ${coordinate} data-target-kind="${highlighted ?? ""}">
       <div class="slot-art">${broadcast}${content}${character}</div>
-      ${stats}${status ? `<div class="slot-controls">${status}</div>` : ""}
+      ${stats}${locked}${status ? `<div class="slot-controls">${status}</div>` : ""}
     </div>`;
   }));
   const idolName = enemy ? `<b>${side.idol.name}</b>` : "";
@@ -425,10 +426,12 @@ function useDetail() {
   const card = cards.get(selection);
   if (source.index !== undefined) {
     if (card.kind !== "Content" || match.players.player.hand[source.index] !== card) return;
-    const forcedFlip = card.effects?.[0]?.ref === "content.forceOpponentFlipOrSack";
+    const ref = card.effects?.[0]?.ref;
+    const forcedFlip = ref === "content.forceOpponentFlipOrSack";
+    const lock = ref === "content.lockBroadcastIdNoMoveNoKOUntilNextEnd";
     if (card.contentType === "Lasting" || forcedFlip) {
       target = { type: "content", index: source.index, hint: forcedFlip
-        ? "상대가 컨트롤하는 뒷면 캐릭터를 선택하세요." : "설치할 내 방송 슬롯을 선택하세요." };
+        ? "상대가 컨트롤하는 뒷면 캐릭터를 선택하세요." : lock ? "잠글 방송 슬롯을 선택하세요." : "설치할 내 방송 슬롯을 선택하세요." };
     } else {
       byId("zone-title").textContent = "콘텐츠 사용";
       byId("zone-cards").innerHTML = `<p>‘${card.name}’을 사용하시겠습니까?</p><button class="primary" data-confirm-content="${source.index}">사용</button>`;

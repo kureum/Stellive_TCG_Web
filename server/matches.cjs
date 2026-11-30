@@ -121,7 +121,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
         broadcastDeckCount: state?.broadcasts.length ?? other.deck.Broadcast.length,
         rest: state?.rest.map(cardView) ?? [],
         slots: state?.slots.map((slot) => ({
-          id: slotId(other, slot), x: slot.x, y: slot.y, broadcast: cardView(slot.broadcast),
+          id: slotId(other, slot), x: slot.x, y: slot.y, broadcastLocked: match.broadcastLocked(slot), broadcast: cardView(slot.broadcast),
           character: !slot.guest ? null : slot.guest.faceDown ? { faceDown: true } : {
             ...cardView(slot.guest.card), faceDown: false, hp: match.hp(slot), maxHp: match.rawMaxHp(slot), tension: match.tension(slot),
             controllerId: participantId(slot.guest.side),
@@ -294,9 +294,10 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
     } else if (type === "useContent") {
       const index = own.hand.findIndex((card) => card.instanceId === cardInstanceId);
       const card = own.hand[index];
-      const forcedFlip = card?.effects?.[0]?.ref === "content.forceOpponentFlipOrSack";
-      const target = forcedFlip ? board(room).find(({ id }) => id === targetId)?.slot : slot;
-      const needsSlot = forcedFlip || card?.contentType === "Lasting";
+      const ref = card?.effects?.[0]?.ref;
+      const anyPlatform = ["content.forceOpponentFlipOrSack", "content.lockBroadcastIdNoMoveNoKOUntilNextEnd"].includes(ref);
+      const target = anyPlatform ? board(room).find(({ id }) => id === targetId)?.slot : slot;
+      const needsSlot = anyPlatform || card?.contentType === "Lasting";
       if (needsSlot ? !target : targetId !== undefined) fail(422, "illegal_content_target");
       if (!match.useContent(seat.side, index, target)) fail(422, "illegal_content");
     } else if (type === "chooseContentCard") {
