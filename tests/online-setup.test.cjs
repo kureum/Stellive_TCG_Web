@@ -701,3 +701,27 @@ test("forced incoming collab uses the selected opponent as attacker without spen
   assert.equal(rival.guest.moved, undefined);
   assert.equal(match.players.player.viewers, 10000);
 });
+
+test("Explorer Tabi chooses a second adjacent action before handing off the turn", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const tabi = rules.inspect(deck("IDOL-STL04"), cards).groups;
+  const match = new BroadcastMatch(tabi, tabi, () => 0);
+  match.phase = "main";
+  const from = match.slot("player", 1, 1);
+  const via = match.slot("player", 1, 2);
+  const to = match.slot("enemy", 3, 2);
+  from.broadcast = via.broadcast = to.broadcast = cards.get("BRST-STL001");
+  const guest = { card: cards.get("CHTR-STR001"), side: "player", appeared: 0 };
+  from.guest = guest;
+  assert.equal(match.canMove("player", "player", from, "enemy", to), false);
+  assert.equal(match.move("player", "player", from, "player", via), true);
+  assert.equal(match.extraMove, via);
+  assert.equal(match.completeAction(), false);
+  assert.equal(match.actionReady("player"), false);
+  assert.equal(match.move("player", "player", via, "enemy", to), true);
+  assert.equal(to.guest, guest);
+  assert.equal(match.extraMove, null);
+  assert.equal(match.completeAction(), true);
+  assert.equal(match.actor, "enemy");
+});

@@ -76,7 +76,7 @@ function createMatchServer({ random, now } = {}) {
         if (action === "join" && method === "POST") return send(response, 200, store.join(id, (await readBody(request))?.deck));
         if (action === "actions" && method === "POST") return send(response, 200, store.act(id, token, await readBody(request)));
       }
-      if (method === "GET" && /^\/assets\/(?:[A-Z]+-[A-Z0-9]+|Card_Backside|Background|menu-arena|menu-deck)\.webp$/.test(pathname)) {
+      if (method === "GET" && /^\/assets\/(?:[A-Z]+-[A-Z0-9]+|Card_Backside|Background|menu-(?:arena|deck|acquire|tutorial))\.webp$/.test(pathname)) {
         let image;
         try {
           image = readFileSync(resolve(dist, "." + pathname));

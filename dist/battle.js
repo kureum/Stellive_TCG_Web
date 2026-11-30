@@ -267,12 +267,17 @@ function render() {
   }
 
   const myAction = match.actor === "player";
+  if (myAction && match.extraMove && match.phase === "main") {
+    const slot = match.extraMove;
+    const side = match.players.player.slots.includes(slot) ? "player" : "enemy";
+    target = { type: "move", side, slot, hint: "추가 이동 또는 합방 위치를 선택하거나 이동을 마치세요." };
+  }
   byId("round").textContent = String(match.turn).padStart(2, "0");
   byId("owner").textContent = match.phase === "finished" ? "대전 종료" : myAction ? "내 턴" : "상대 턴";
   byId("battle-source").textContent = (online ? "온라인 · " : "") + (match.phase === "setup" ? "방송 설치" : "본게임");
   const end = byId("end");
   end.textContent = match.phase === "finished" ? "대전 종료" : !myAction ? "상대 턴" :
-    match.phase === "setup" ? "방송 설치" : "패스";
+    match.phase === "setup" ? "방송 설치" : match.extraMove ? "이동 마치기" : "패스";
   end.disabled = (online && !snapshot.private.finishAction) || !myAction || match.phase !== "main" || Boolean(match.afterCollab || match.contentChoice);
   byId("turn-control").dataset.turn = match.phase === "finished" ? "" : match.actor;
   byId("history").replaceChildren(...match.log.map((message) => {

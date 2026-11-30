@@ -6,7 +6,7 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 
 ## 남은 카드
 
-현재 웹 카드 43장 중 **13장**에 미구현 또는 부분 구현 효과가 있다. 이 중 3장은 임시 판정으로 구현했으며, 덱 확인 카드 2장과 방송 잠금 카드 1장의 문구·Unity 차이 판정이 남았다. **19장**은 구현 경로가 있으며 카드별 검수 또는 Unity 판정 대조가 남았다. 나머지는 관련 경로를 검증한 10장과 효과가 없는 저스트 채팅 1장이다. 여러 효과를 가진 카드는 한 번만 집계했다.
+현재 웹 카드 43장 중 **12장**에 미구현 또는 부분 구현 효과가 있다. 이 중 3장은 임시 판정으로 구현했으며, 덱 확인 카드 2장과 방송 잠금 카드 1장의 문구·Unity 차이 판정이 남았다. **20장**은 구현 경로가 있으며 카드별 검수 또는 Unity 판정 대조가 남았다. 나머지는 관련 경로를 검증한 10장과 효과가 없는 저스트 채팅 1장이다. 여러 효과를 가진 카드는 한 번만 집계했다.
 
 
 | effectRef | 타이밍 | 카드 ID | Unity 분류 / 우선순위 | 웹 상태 |
@@ -28,7 +28,7 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `character.onAppear.adjacentOppCollabTensionDeltaThisTurn` | OnAppear | CHTR-STR004 | PersistentStatus / D | 엔진 검증 · 앞면 출연, 양쪽 앞줄 인접, 턴 만료. |
 | `character.onAppear.callFromRestByTagToEmptyPlatforms` | OnAppear | CHTR-STR003 | MultiStepRestZoneSelection / F | NOT_STARTED |
 | `character.passive.adjacentCollabTensionDeltaForTag` | Passive | CHTR-PST001 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
-| `character.passive.doubleStepMoveNoJump` | Passive | CHTR-STR001 | PersistentStatus / D | 현재 해당 카드의 일반 이동을 차단하는 가드. 연속 이동 미이식. |
+| `character.passive.doubleStepMoveNoJump` | Passive | CHTR-STR001 | PersistentStatus / D | 구현 연결 · 첫 이동 후 인접 이동, 합방 또는 종료. 첫 도착 방송의 이동 잠금 적용. 개별 검수 대기. |
 | `character.passive.reduceOwnerPrepViewers` | Passive | CHTR-STR006 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `character.passive.viewersBonusIfAdjacentToTag` | Passive | CHTR-PST005 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `character.rest.gainViewers` | Rest | CHTR-PST003 | SimplePublicDelta / A | INTEGRATED (로컬) |

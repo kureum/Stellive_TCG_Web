@@ -172,6 +172,8 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
         faceDown: match ? board(room).filter(({ slot }) => slot.guest?.faceDown && slot.guest.side === seat.side).map(({ id, slot }) => ({
           slotId: id, card: cardView(slot.guest.card),
         })) : [],
+        extraMoveSlotId: playable && match.actor === seat.side
+          ? slots.find(({ slot }) => slot === match.extraMove)?.id ?? null : null,
         finishAction: playable && match.phase === "main" && match.actor === seat.side && !match.afterCollab && !match.contentChoice
           ? (match.usedAction ? "end" : "pass") : null,
         appearances: playable ? own.hand.flatMap((card, index) => own.slots.flatMap((slot) =>

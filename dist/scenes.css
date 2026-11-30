@@ -26,13 +26,15 @@
   background:repeating-linear-gradient(154deg,transparent 0 87px,#7b70c123 88px 89px,transparent 90px 160px);
   mask-image:linear-gradient(#0009,transparent 82%);
 }
-.title-content {width:min(100%,680px);text-align:center}
+.title-content {width:min(100%,1080px);text-align:center}
 .title-heading {margin-bottom:clamp(24px,4vh,38px)}
 .title-heading h1 {margin:0;color:#22213b;font:750 clamp(2.6rem,7vw,5.1rem)/.98 Georgia,serif;letter-spacing:-.064em}
 .title-heading p {margin:13px 0 0;color:#514970;font-size:clamp(.76rem,1.8vw,.95rem);letter-spacing:.075em;font-weight:650}
-.title-menu {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(15px,4vw,42px);margin:auto;width:min(100%,516px)}
+.title-menu {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(12px,2.5vw,28px);margin:auto}
 .menu-option {--edge:#b9dafa;--button:#e9f3ff;--button-ink:#244767;display:grid;gap:11px;min-width:0}
 .deck-option {--edge:#d1bdfa;--button:#eee7ff;--button-ink:#49317e}
+.acquire-option {--edge:#e8bfdf;--button:#f9e8f4;--button-ink:#70375f}
+.tutorial-option {--edge:#a5ddd8;--button:#e5f7f5;--button-ink:#285953}
 .scene-card,.scene-link {display:grid;min-width:0;text-decoration:none}
 .scene-card {
   position:relative;isolation:isolate;overflow:hidden;place-items:center;aspect-ratio:5/6;padding:5px;border-radius:19px;
@@ -44,7 +46,13 @@
 .scene-link {grid-template-columns:1fr auto;align-items:center;min-height:49px;padding:10px 15px;border:1px solid var(--edge);border-radius:10px;background:var(--button);color:var(--button-ink);font-weight:800;text-align:left}
 .scene-link span {font-size:1.06rem}
 .scene-card:is(:hover,:focus-visible) {transform:translateY(-4px);box-shadow:0 18px 38px #3833673b}
-.scene-link:hover {background:#fff}
+.scene-link:hover:not(:disabled) {background:#fff}
+.title-menu button:disabled {opacity:1;cursor:default}
+.title-menu button.scene-card:disabled {transform:none;box-shadow:0 12px 30px #38336724}
+.title-menu button.scene-link span {font-size:.72rem;font-weight:650;white-space:nowrap}
+@media(max-width:720px) {
+  .title-menu {grid-template-columns:repeat(2,minmax(0,1fr));max-width:516px}
+}
 .title-notice {max-width:600px;color:#55516c;font-size:.75rem;line-height:1.6;text-align:center}
 @media(max-width:540px) {
   .site-top {height:auto;min-height:58px;flex-wrap:wrap;padding-block:8px}

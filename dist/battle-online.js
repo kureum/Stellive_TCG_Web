@@ -39,6 +39,7 @@ function projectOnlineBattle(state, cards) {
   const movement = (type, from, to) => available.movement.some((choice) =>
     choice.type === type && choice.sourceSlotId === from?.id && choice.slotId === to?.id);
   return {
+    extraMove: positions.get(available.extraMoveSlotId)?.slot ?? null,
     players, positions, phase: state.phase, turn: state.turn, actor: sideOf(state.actorId),
     log: [],
     usedAction: available.finishAction === "end",

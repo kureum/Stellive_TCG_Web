@@ -10,6 +10,7 @@ class BroadcastMatch {
     this.turn = 1;
     this.passes = 0;
     this.usedAction = false;
+    this.extraMove = null;
     this.winner = null;
     this.afterCollab = null;
     this.contentChoice = null;
@@ -154,17 +155,15 @@ class BroadcastMatch {
   }
 
   canMove(side, fromSide, from, toSide, to) {
-    const guest = from?.guest;
-    if (this.phase !== "main" || this.actor !== side || this.usedAction || guest?.side !== side ||
-        !this.players[fromSide]?.slots.includes(from) || !this.players[toSide]?.slots.includes(to) ||
-        !this.canStartFrom(side, from) || this.broadcastLocked(from) ||
-        !to?.broadcast || to.guest) return false;
-    if (guest.card.effects?.some((effect) => effect.ref === "character.passive.doubleStepMoveNoJump")) return false;
-    return fromSide === toSide ? this.adjacent(from, to) : from.y === 2 && to.y === 2 && from.x + to.x === 4;
+    return this.players[fromSide]?.slots.includes(from) && this.players[toSide]?.slots.includes(to) &&
+      this.canStartFrom(side, from) && !this.broadcastLocked(from) &&
+      Boolean(to.broadcast && !to.guest && this.adjacentOnBoard(from, to));
   }
 
   move(side, fromSide, from, toSide, to) {
     if (!this.canMove(side, fromSide, from, toSide, to)) return false;
+    const secondStep = this.extraMove === from;
+    this.extraMove = null;
     const guest = from.guest;
     const hp = this.rawHp(from);
     from.guest = null;
@@ -179,6 +178,13 @@ class BroadcastMatch {
     this.usedAction = true;
     this.log.unshift(`‘${guest.card.name}’ 이동 · ${this.name(toSide)} 방송 슬롯 (${to.x}, ${to.y})`);
     this.resolveVictory();
+    if (this.phase === "main" && !secondStep && !this.broadcastLocked(to) && !(guest.lockedUntil >= this.turn) &&
+        guest.card.effects?.some(({ ref }) => ref === "character.passive.doubleStepMoveNoJump")) {
+      this.extraMove = to;
+      const hasFollowup = Object.entries(this.players).some(([key, player]) => player.slots.some((slot) =>
+        this.canMove(side, toSide, to, key, slot) || this.canCollab(side, toSide, to, key, slot)));
+      if (!hasFollowup) this.extraMove = null;
+    }
     return true;
   }
 
@@ -216,6 +222,8 @@ class BroadcastMatch {
 
   canStartFrom(side, slot) {
     const guest = slot?.guest;
+    if (this.extraMove) return this.phase === "main" && this.actor === side && this.extraMove === slot &&
+      guest?.side === side && !guest.faceDown && !this.broadcastLocked(slot) && !(guest.lockedUntil >= this.turn);
     if (!this.actionReady(side) || guest?.side !== side || guest.faceDown ||
         guest.moved === this.turn || guest.lockedUntil >= this.turn) return false;
     const passive = this.players[side].idol.passive?.find((effect) => effect.ref === "idol.passive.allowActionOnAppearByTag");
@@ -265,6 +273,7 @@ class BroadcastMatch {
 
   collab(side, fromSide, from, toSide, to) {
     if (!this.canCollab(side, fromSide, from, toSide, to)) return null;
+    this.extraMove = null;
     return this.resolveCollab(side, from, to);
   }
 
@@ -764,12 +773,13 @@ class BroadcastMatch {
   }
 
   completeAction() {
-    if (this.usedAction) return this.finishAction(this.actor);
+    if (this.usedAction && !this.extraMove) return this.finishAction(this.actor);
     return false;
   }
 
   finishAction(side) {
     if (this.phase !== "main" || this.actor !== side || this.afterCollab || this.contentChoice) return false;
+    this.extraMove = null;
     this.passes = this.usedAction ? 0 : this.passes + 1;
     this.log.unshift(`${this.name(side)} ${this.usedAction ? "행동 종료" : "패스"}`);
     this.usedAction = false;
