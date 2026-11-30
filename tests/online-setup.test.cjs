@@ -131,15 +131,16 @@ test("two independent HTTP sessions share setup and turns without receiving each
   await submit(follower, "appearFaceDown", opening.version, { cardInstanceId, slotId }, 409);
   await submit(lead, "appearFaceUp", opening.version, { cardInstanceId, slotId }, 422);
   const hidden = (await submit(lead, "appearFaceDown", opening.version, { cardInstanceId, slotId })).state;
-  assert.equal(hidden.private.finishAction, "end");
+  assert.equal(hidden.private.finishAction, null);
+  assert.equal(hidden.actorId, follower.state.selfId);
   assert.equal(hidden.private.hand.length, 4);
   assert.deepEqual(hidden.private.faceDown[0].card.instanceId, cardInstanceId);
   const observer = await snapshot(follower);
   assert.deepEqual(observer.participants, hidden.participants);
   assert.deepEqual(slotIn(observer).character, { faceDown: true });
   assert.ok(!JSON.stringify(observer).includes(cardInstanceId));
-  await submit(lead, "flipAppearance", hidden.version, { slotId }, 422);
-  const afterEnd = (await submit(lead, "finishAction", hidden.version)).state;
+  await submit(lead, "flipAppearance", hidden.version, { slotId }, 409);
+  const afterEnd = hidden;
   assert.equal(afterEnd.turn, 1);
   const afterPass = (await submit(follower, "finishAction", afterEnd.version)).state;
   assert.equal(afterPass.turn, 1);
@@ -160,7 +161,7 @@ test("two independent HTTP sessions share setup and turns without receiving each
   const leadState = (state) => state.participants.find((participant) => participant.id === prep.selfId);
   assert.equal(leadState(prep).viewers - leadState(reveal).viewers,
     catalog.characters.find((card) => card.id === slotIn(reveal).character.cardId).appearCost);
-  await submit(lead, "finishAction", reveal.version);
+  assert.equal(reveal.actorId, follower.state.selfId);
   let playable = await snapshot(follower);
   // Some valid opening lists cannot pay until the next preparation phase.
   for (let i = 0; i < 4 && !playable.private.appearances.some((choice) => !choice.faceDown); i++) {
@@ -215,7 +216,6 @@ test("movement and collab stay authoritative across follow-up, replay, reconnect
     const picked = own.private.hand.find((card) => card.cardId === cardId);
     assert.ok(picked);
     await act(seat, "appearFaceUp", { cardInstanceId: picked.instanceId, slotId });
-    await finish();
     return picked.instanceId;
   }
   const attacker = await appear(b, "CHTR-PST005", centerB);
@@ -228,7 +228,7 @@ test("movement and collab stay authoritative across follow-up, replay, reconnect
   const moved = await get(b);
   assert.deepEqual(moved.lastMove, state.lastMove);
   assert.equal(participant(moved, a).slots.find((entry) => entry.id === centerA).character.instanceId, defender);
-  await finish();
+  assert.equal(state.actorId, b.state.selfId);
   await act(b, "collab", { sourceSlotId: centerB, slotId: centerA });
   assert.equal(state.lastCollab.cards[0].instanceId, attacker);
   assert.equal(state.lastCollab.cards[1].instanceId, defender);
@@ -256,6 +256,7 @@ test("movement and collab stay authoritative across follow-up, replay, reconnect
   assert.equal(state.selectionPlayerId, a.state.selfId);
   await act(a, "skipCollabContent");
   assert.equal(state.selectionPlayerId, null);
+  assert.equal(state.actorId, a.state.selfId);
 
   for (let i = 0; i < 120 && state.phase !== "finished"; i++) await finish();
   assert.equal(state.phase, "finished");
@@ -416,7 +417,8 @@ test("online card effects preserve choice privacy and apply lasting cards and ac
   assert.equal(owner().rest.length, 3);
   await act(b, "finishContentChoice");
   assert.equal(state.contentSelectionPlayerId, null);
-  assert.equal(state.private.finishAction, "end");
+  assert.equal(state.private.finishAction, null);
+  assert.equal(state.actorId, a.state.selfId);
 });
 
 test("forced flip keeps the hidden identity private until the defender resolves it", async (t) => {
@@ -448,7 +450,7 @@ test("forced flip keeps the hidden identity private until the defender resolves 
     const hidden = state.private.hand.find((card) => card.cardId === cardId);
     const { slotId } = state.private.appearances.find((choice) => choice.cardInstanceId === hidden.instanceId && choice.faceDown);
     await act(b, "appearFaceDown", { cardInstanceId: hidden.instanceId, slotId });
-    await finish();
+    assert.equal(state.actorId, a.state.selfId);
     state = await get(a);
     const content = state.private.hand.find((card) => card.cardId === "CNTS-STR007");
     assert.ok(state.private.contentActions.some((action) => action.cardInstanceId === content.instanceId && action.slotId === slotId));
@@ -489,7 +491,7 @@ test("forced flip keeps the hidden identity private until the defender resolves 
     const observed = await get(a);
     assert.deepEqual(observed.lastReaction, state.lastReaction);
     assert.deepEqual(observed.participants, state.participants);
-    await finish();
+    assert.equal(state.actorId, b.state.selfId);
     while (state.turn < 6 && response === "acceptReaction") await finish();
   }
 });
@@ -589,4 +591,36 @@ test("forced flip targets the opposing controller even on the activator's broadc
   assert.equal(ownSlot.guest.side, "enemy");
   assert.equal(ownSlot.guest.faceDown, false);
   assert.equal(match.players.enemy.viewers, 0);
+});
+
+test("adjacent opponent tension effects cross the front rows and expire when the turn advances", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const tabi = rules.inspect(deck("IDOL-STL04"), cards).groups;
+  const rin = rules.inspect(deck("IDOL-STL10"), cards).groups;
+  const match = new BroadcastMatch(tabi, rin, () => 0);
+  const [source, opponent, far] = [match.slot("player", 1, 2), match.slot("enemy", 3, 2), match.slot("enemy", 1, 2)];
+  source.broadcast = tabi.Broadcast[0];
+  for (const slot of [opponent, far]) {
+    slot.broadcast = rin.Broadcast[0];
+    slot.guest = { card: cards.get("CHTR-PST004"), side: "enemy", faceDown: false };
+  }
+  match.phase = "main";
+  match.players.player.viewers = 5000;
+  match.players.player.hand = [cards.get("CHTR-STR004")];
+  assert.equal(match.appear("player", 0, source), true);
+  assert.equal(match.tension(opponent), 5);
+  assert.equal(match.tension(far), 7);
+  assert.equal(match.completeAction(), true);
+  assert.equal(match.finishAction("enemy"), true);
+  assert.equal(match.finishAction("player"), true);
+  assert.equal(match.tension(opponent), 7);
+
+  source.guest.card = cards.get("CHTR-STR007");
+  match.players.player.viewers = 5000;
+  assert.deepEqual(match.effectTargets("player", source), [opponent]);
+  assert.equal(match.useEffect("player", source), true);
+  assert.equal(match.players.player.viewers, 0);
+  assert.equal(match.tension(opponent), 6);
+  assert.equal(match.tension(far), 7);
 });

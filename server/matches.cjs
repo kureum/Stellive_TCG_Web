@@ -237,6 +237,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
     } else {
       if (room.disconnected.length) fail(409, "match_paused");
       play(room, seat, { type, targetId, sourceSlotId, cardInstanceId, followup, movement, contentSelection });
+      room.match.completeAction();
     }
     room.version++;
     seat.requests.set(requestId, { signature, version: room.version });

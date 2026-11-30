@@ -4,6 +4,11 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 
 연결은 웹 엔진에 로컬 처리 경로가 있음을 뜻한다. 효과별 완전한 동작이나 온라인 검증을 보장하지 않는다. 온라인 검증 결과는 아래 상태에 별도로 표시한다.
 
+## 남은 카드
+
+현재 웹 카드 43장 중 **19장**에 미구현 또는 부분 구현 효과가 있다. **15장**은 구현 경로가 있지만 효과별 검수 또는 Unity 판정 대조가 남았다. 나머지는 관련 경로를 검증한 8장과 효과가 없는 저스트 채팅 1장이다. 여러 효과가 있는 카드는 가장 작업이 많이 남은 효과 기준으로 한 번만 집계했다.
+
+
 | effectRef | 타이밍 | 카드 ID | Unity 분류 / 우선순위 | 웹 상태 |
 | --- | --- | --- | --- | --- |
 | `broadcast.always.disableIdolActiveAndLockMoveOnEnter` | Always | BRST-STL005 | PersistentStatus / D | INTEGRATED (로컬) |
@@ -13,14 +18,14 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `broadcast.always.prepViewersAndOccupantHpDelta` | Always | BRST-STL004 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `broadcast.always.taggedOccupantPrepViewersBonus` | Always | BRST-STL007 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `character.active.adjacentHpDownAndTensionUpForTag` | CharacterActive | CHTR-PST002 | AutoPublicMultiTargetDelta / A | Unity 기준 인접 앞면 #타비 전체 처리 · 복수 대상 및 비용 자동 검증. |
-| `character.active.adjacentOppCollabTensionDeltaThisTurn` | CharacterActive | CHTR-STR007 | PersistentStatus / D | NOT_STARTED |
+| `character.active.adjacentOppCollabTensionDeltaThisTurn` | CharacterActive | CHTR-STR007 | PersistentStatus / D | 엔진 검증 · 인접 상대 전체, 비용과 턴 만료. |
 | `character.active.discardOneThenFetchContentByTagFromDeck` | CharacterActive | CHTR-STR008 | PrivateSelection / C | NOT_STARTED |
 | `character.active.forceBattleTargetAnywhere` | CharacterActive | CHTR-STR009 | PublicSelectionAutoSingle / B | NOT_STARTED |
 | `character.active.modifyTaggedOnBoard` | CharacterActive | CHTR-PST007 | PublicSelection / B | NOT_STARTED |
 | `character.active.peekTopAndTakeTaggedContents` | CharacterActive | CHTR-STR005 | PrivateSelection / C | NOT_STARTED |
 | `character.fetchCardsToHandByTags` | OnAppear | CHTR-STR002 | PrivateSelection / C | NOT_STARTED |
 | `character.fetchCardsToHandByTags` | Rest | CHTR-STR010 | PrivateSelection / C | NOT_STARTED |
-| `character.onAppear.adjacentOppCollabTensionDeltaThisTurn` | OnAppear | CHTR-STR004 | PersistentStatus / D | NOT_STARTED |
+| `character.onAppear.adjacentOppCollabTensionDeltaThisTurn` | OnAppear | CHTR-STR004 | PersistentStatus / D | 엔진 검증 · 앞면 출연, 양쪽 앞줄 인접, 턴 만료. |
 | `character.onAppear.callFromRestByTagToEmptyPlatforms` | OnAppear | CHTR-STR003 | MultiStepRestZoneSelection / F | NOT_STARTED |
 | `character.passive.adjacentCollabTensionDeltaForTag` | Passive | CHTR-PST001 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `character.passive.doubleStepMoveNoJump` | Passive | CHTR-STR001 | PersistentStatus / D | 현재 해당 카드의 일반 이동을 차단하는 가드. 연속 이동 미이식. |

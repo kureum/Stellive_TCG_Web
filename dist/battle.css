@@ -179,3 +179,21 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
 .battle-result[open]{animation:battle-result-in .54s cubic-bezier(.16,1,.3,1) both}
 @keyframes battle-result-in{from{transform:translateY(20px) scale(.9);opacity:0}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.battle-result[open]{animation:none}}
+
+/* Fixed tracks depend on viewport size, never on cards, stats, or controls. */
+#battle{--slot-h:clamp(124px,16vh,170px)}
+.lanes{grid-template-rows:repeat(2,var(--slot-h));align-content:start}
+.slot,.slot.occupied{position:relative;block-size:var(--slot-h);min-height:0;padding:0;align-content:center;gap:0;container-type:inline-size}
+.slot-art{position:absolute;inset:0;display:grid;place-items:center;padding:0;container-type:normal;pointer-events:none}
+.slot-art .card{height:calc(var(--slot-h) - 2px);width:min(calc((var(--slot-h) - 2px) * .714),100cqw);pointer-events:auto}
+.slot-art .card img{width:100%;height:100%;object-fit:contain}
+.slot-art .slot-broadcast-card{width:min(calc(var(--slot-h) * .67),calc(100cqw * .714));height:auto}
+.slot>.stats{position:absolute;right:4px;bottom:5px;z-index:4;display:grid;gap:2px;padding:3px 5px;border-radius:5px;background:#11182dec;font-size:clamp(.58rem,1.1vw,.73rem);white-space:nowrap;pointer-events:none}
+.slot-controls{display:contents}
+.slot-controls .slot-action{position:absolute;z-index:5;left:4px;bottom:5px}
+.slot.can-appear{border-color:#9ee1ff;box-shadow:inset 0 0 0 2px #9ee1ffbc,0 0 12px #6ac8ff55}
+.appearance-target{position:absolute;inset:0;z-index:6;width:100%;border:0;border-radius:inherit;background:#70d0ff18;padding:0}
+.appearance-target:hover,.appearance-target:focus-visible{background:#70d0ff3d}
+.appearance-modes{display:flex;gap:8px;flex-wrap:wrap}
+.appearance-modes [aria-pressed=true]{outline:2px solid #9ee1ff;outline-offset:2px}
+@media(max-width:580px){#battle{--slot-h:clamp(90px,23vw,124px)}.slot>.stats{right:2px;bottom:2px;padding:2px 3px}}

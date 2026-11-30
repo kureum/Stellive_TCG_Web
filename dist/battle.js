@@ -102,14 +102,14 @@ function drawSide(key) {
     } else if (guest) {
       character = cardButton(guest.card.id, guest.side === "enemy", `data-slot-side="${key}" ${coordinate}`, guest.faceDown, "slot-character-card");
     }
-    let status = "<small>빈 출연 자리</small>";
-    if (guest) status = guest.faceDown ? "<small>뒷면 출연</small>"
-      : `<span class="stats">체력 ${statValue(match.hp(slot), guest.card.hpMax)} · 텐션 ${statValue(match.tension(slot), guest.card.tension)}</span>`;
-    if (target?.type === "appear" && key === "player") {
-      const options = [];
-      if (!match.appearError("player", target.index, slot)) options.push(buttonForSlot("appear", key, slot, "앞면 출연"));
-      if (!match.appearError("player", target.index, slot, true)) options.push(buttonForSlot("face-down", key, slot, "뒷면 출연"));
-      if (options.length) status = options.join("");
+    const stats = guest && !guest.faceDown
+      ? `<span class="stats"><span>체력 <b>${statValue(match.hp(slot), guest.card.hpMax)}</b></span><span>텐션 <b>${statValue(match.tension(slot), guest.card.tension)}</b></span></span>` : "";
+    let status = "";
+    const appearance = target?.type === "appear" && key === "player" &&
+      !match.appearError("player", target.index, slot, target.faceDown);
+    if (appearance) {
+      const action = target.faceDown ? "face-down" : "appear";
+      status = `<button class="appearance-target" data-action="${action}" data-side="${key}" ${coordinate} aria-label="${target.faceDown ? "뒷면 출연" : "앞면 출연"} 위치 (${x}, ${y})"></button>`;
     } else if (target?.type === "flip" && target.slot === slot) {
       status = buttonForSlot("flip", key, slot, "플립 출연");
     } else if (target?.type === "move") {
@@ -127,10 +127,9 @@ function drawSide(key) {
     const content = slot.content
       ? cardButton(slot.content.card.id, slot.content.side === "enemy", `data-platform-owner="${slot.content.side}"`,
         false, guest ? "slot-content-card tucked" : "slot-content-card") : "";
-    const name = `<small class="slot-broadcast-name" title="${slot.broadcast.name}">${slot.broadcast.name}</small>`;
-    return `<div class="slot occupied" ${coordinate}>
+    return `<div class="slot occupied${appearance ? " can-appear" : ""}" ${coordinate}>
       <div class="slot-art">${broadcast}${content}${character}</div>
-      <div class="slot-info">${name}${status}</div>
+      ${stats}${status ? `<div class="slot-controls">${status}</div>` : ""}
     </div>`;
   }));
   const idolName = enemy ? `<b>${side.idol.name}</b>` : "";
@@ -154,7 +153,14 @@ function showTab(isLog) {
 function detailAction(card, source) {
   if (!source || (source.slot && (source.slot.guest?.side !== "player" || source.slot.guest.card !== card))) return "";
   const { index, slot, idol } = source;
-  if (index !== undefined && (card.kind !== "Content" || match.players.player.hand[index] !== card)) return "";
+  if (index !== undefined && match.players.player.hand[index] !== card) return "";
+  if (index !== undefined && card.kind === "Character") {
+    const choices = [true, false].flatMap((faceDown) =>
+      match.players.player.slots.some((candidate) => !match.appearError("player", index, candidate, faceDown))
+        ? [`<button class="primary" data-appearance-mode="${faceDown ? "back" : "front"}" aria-pressed="${target?.type === "appear" && target.index === index && target.faceDown === faceDown}">${faceDown ? "뒷면 출연" : "앞면 출연"}</button>`] : []);
+    return choices.length ? `<div class="detail-action appearance-modes">${choices.join("")}</div>` : "";
+  }
+  if (index !== undefined && card.kind !== "Content") return "";
   const action = index !== undefined ? "카드 사용" : "효과 사용";
   const candidates = match.allSlots();
   let error = "";
@@ -208,7 +214,7 @@ function render() {
   byId("battle-source").textContent = (online ? "온라인 · " : "") + (match.phase === "setup" ? "방송 설치" : "본게임");
   const end = byId("end");
   end.textContent = match.phase === "finished" ? "대전 종료" : !myAction ? "상대 턴" :
-    match.phase === "setup" ? "방송 설치" : match.usedAction ? "행동 종료" : "패스";
+    match.phase === "setup" ? "방송 설치" : "패스";
   end.disabled = (online && !snapshot.private.finishAction) || !myAction || match.phase !== "main" || Boolean(match.afterCollab || match.contentChoice);
   byId("turn-control").dataset.turn = match.phase === "finished" ? "" : match.actor;
   byId("history").replaceChildren(...match.log.map((message) => {
@@ -329,15 +335,7 @@ function selectBattleCard(button) {
   const { card, handIndex, slotSide, x, y, idol, platformOwner } = button.dataset;
   const sourceSlot = slotSide ? match.slot(slotSide, Number(x), Number(y)) : null;
   target = null;
-  if (handIndex !== undefined && match.phase === "main" && match.actor === "player" && !match.usedAction &&
-      cards.get(card).kind === "Character") {
-    const index = Number(handIndex);
-    const empty = match.players.player.slots.filter((slot) => slot.broadcast && !slot.guest);
-    const canAppear = empty.some((slot) => !match.appearError("player", index, slot) ||
-      !match.appearError("player", index, slot, true));
-    target = canAppear ? { type: "appear", index, hint: "내 방송 슬롯에서 출연 방식을 선택하세요." }
-      : { hint: match.appearError("player", index, empty[0]) };
-  } else if (slotSide) {
+  if (slotSide) {
     const slot = match.slot(slotSide, Number(x), Number(y));
     if (slot.guest?.side === "player" && match.phase === "main" && match.actor === "player" && !match.usedAction) {
       if (slot.guest.faceDown) {
@@ -380,7 +378,10 @@ function useDetail() {
     target = { type: "flip", slot: source.slot, hint: "플립 출연할 슬롯을 확인하세요." };
   } else if (source.slot) {
     if (online) sendOnline({ type: "useCharacterEffect", sourceSlotId: source.slot.id });
-    else if (match.useEffect("player", source.slot)) render();
+    else if (match.useEffect("player", source.slot)) {
+      completeLocalAction();
+      render();
+    }
     return;
   } else {
     target = { type: "effect", source: null, hint: "효과를 적용할 캐릭터를 선택하세요." };
@@ -436,6 +437,7 @@ function dismissZone(event) {
   }
   if (match.contentChoice?.kind === "discard") return;
   if (match.finishContentChoice("player")) {
+    completeLocalAction();
     render();
     updateContentChoice();
   } else {
@@ -486,20 +488,29 @@ function finishCollab() {
     return;
   }
   if (!match.afterCollab) return;
-  const actor = match.afterCollab.side;
   byId("collab-window").close();
   match.closeCollab();
-  if (actor === "enemy") match.finishAction("enemy");
+  completeLocalAction();
   render();
   showCard(selection);
-  waitForOpponent();
+}
+
+function completeLocalAction() {
+  if (match.completeAction()) waitForOpponent();
 }
 
 document.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-card], [data-zone], [data-action], [data-install-card], [data-broadcast-preview], [data-use-detail], [data-confirm-content], [data-post-collab], [data-content-choice], [data-reaction]");
+  const button = event.target.closest("[data-card], [data-zone], [data-action], [data-install-card], [data-broadcast-preview], [data-use-detail], [data-confirm-content], [data-post-collab], [data-content-choice], [data-reaction], [data-appearance-mode]");
   if (!match || !button) return;
   const { card, side, zone, action, x, y, installCard, broadcastPreview } = button.dataset;
-  if (button.dataset.reaction) {
+  if (button.dataset.appearanceMode) {
+    const index = detailSource?.index;
+    const faceDown = button.dataset.appearanceMode === "back";
+    if (index === undefined || !match.players.player.slots.some((slot) => !match.appearError("player", index, slot, faceDown))) return;
+    target = { type: "appear", index, faceDown, hint: `강조된 방송 슬롯을 선택해 ${faceDown ? "뒷면" : "앞면"}으로 출연시키세요.` };
+    render();
+    byId("player").querySelector(".appearance-target")?.focus({ preventScroll: true });
+  } else if (button.dataset.reaction) {
     sendOnline({ type: button.dataset.reaction === "accept" ? "acceptReaction" : "declineReaction",
       slotId: button.dataset.reactionSlot });
   } else if (button.dataset.useDetail !== undefined) {
@@ -512,6 +523,7 @@ document.addEventListener("click", (event) => {
     if (match.useContent("player", Number(button.dataset.confirmContent))) {
       target = null;
       resolveLocalReaction();
+      completeLocalAction();
       render();
       showCard(selection);
       updateContentChoice();
@@ -523,6 +535,7 @@ document.addEventListener("click", (event) => {
       return;
     }
     if (match.chooseContentCard("player", Number(button.dataset.contentChoice))) {
+      completeLocalAction();
       render();
       updateContentChoice();
     }
@@ -596,6 +609,7 @@ document.addEventListener("click", (event) => {
         changed = match.appear("player", target.index, slot, action === "face-down");
       }
       if (changed) {
+        completeLocalAction();
         target = null;
         render();
         showCard(selection);

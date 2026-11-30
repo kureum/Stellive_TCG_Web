@@ -39,6 +39,13 @@ class BroadcastMatch {
   name(side) { return side === "player" ? "내" : "상대"; }
   slot(side, x, y) { return this.players[side].slots.find((slot) => slot.x === x && slot.y === y); }
   adjacent(a, b) { return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1; }
+  adjacentOnBoard(source, target) {
+    const platform = Object.values(this.players).find(({ slots }) => slots.includes(source));
+    if (!target || !platform) return false;
+    return platform.slots.includes(target) ? this.adjacent(source, target)
+      : source.y === 2 && target.y === 2 && source.x + target.x === 4;
+  }
+
   limit(side) { return Math.max(0, Math.min(6, this.players[side].idol.maxBroadcastSlots)); }
   installed(side) { return this.players[side].slots.filter((slot) => slot.broadcast).length; }
 
@@ -83,7 +90,8 @@ class BroadcastMatch {
       }
       return "";
     }
-    if (card.effects?.some((effect) => effect.timing === "OnAppear")) return "이 카드의 출연 효과는 웹 이식 중입니다.";
+    if (card.effects?.some((effect) => effect.timing === "OnAppear" &&
+        effect.ref !== "character.onAppear.adjacentOppCollabTensionDeltaThisTurn")) return "이 카드의 출연 효과는 웹 이식 중입니다.";
     if (player.viewers < card.appearCost) return "출연에 필요한 시청자가 부족합니다.";
     return "";
   }
@@ -100,6 +108,7 @@ class BroadcastMatch {
       this.log.unshift(`${name} 뒷면 출연 · 방송 슬롯 (${slot.x}, ${slot.y})`);
     } else {
       player.viewers -= card.appearCost;
+      this.applyAdjacentAppearanceEffect(slot);
       this.log.unshift(`‘${card.name}’ 앞면 출연 · 시청자 −${card.appearCost.toLocaleString("ko-KR")}`);
     }
     return true;
@@ -122,6 +131,7 @@ class BroadcastMatch {
     this.players[side].viewers -= guest.card.appearCost;
     guest.faceDown = false;
     guest.appeared = this.turn;
+    this.applyAdjacentAppearanceEffect(slot);
     this.usedAction = true;
     this.log.unshift(`‘${guest.card.name}’ 플립 출연 · 시청자 −${guest.card.appearCost.toLocaleString("ko-KR")}`);
     return true;
@@ -191,7 +201,7 @@ class BroadcastMatch {
   }
   tension(slot, location = slot) {
     const { card, side } = slot.guest;
-    let total = card.tension + (slot.guest.tensionDelta ?? 0) + (this.lasting(location, slot.guest).tension ?? 0);
+    let total = card.tension + (slot.guest.tensionDelta ?? 0) + this.turnTensionDelta(slot) + (this.lasting(location, slot.guest).tension ?? 0);
     const platform = Object.values(this.players).find((player) => player.slots.includes(slot));
     for (const neighbor of platform.slots) {
       if (!this.adjacent(slot, neighbor) || !neighbor.guest || neighbor.guest.faceDown || this.rawHp(neighbor) <= 0) continue;
@@ -468,6 +478,27 @@ class BroadcastMatch {
     return true;
   }
 
+  turnTensionDelta(slot) {
+    return slot.guest.turnTension?.turn === this.turn ? slot.guest.turnTension.delta : 0;
+  }
+
+  changeTensionThisTurn(slot, amount) {
+    const guest = slot.guest;
+    const base = guest.card.tension + (guest.tensionDelta ?? 0);
+    const delta = Math.max(-base, this.turnTensionDelta(slot) + amount);
+    guest.turnTension = { turn: this.turn, delta };
+  }
+
+  applyAdjacentAppearanceEffect(source) {
+    const effect = this.effect(source.guest.card, "character.onAppear.adjacentOppCollabTensionDeltaThisTurn");
+    if (!effect.amount) return;
+    for (const slot of this.allSlots()) {
+      if (slot.guest && !slot.guest.faceDown && slot.guest.side !== source.guest.side && this.adjacentOnBoard(source, slot)) {
+        this.changeTensionThisTurn(slot, effect.amount);
+      }
+    }
+  }
+
   effectError(side, source, target) {
     if (!this.actionReady(side)) return "현재 행동권으로 효과를 사용할 수 없습니다.";
     const player = this.players[side];
@@ -484,13 +515,13 @@ class BroadcastMatch {
     }
     if (!source.guest || source.guest.side !== side || source.guest.faceDown) return "내 앞면 캐릭터의 효과만 사용할 수 있습니다.";
     const effect = this.effect(source.guest.card, "character.active.adjacentHpDownAndTensionUpForTag");
-    if (!effect.tag) return "사용 가능한 효과가 없거나 웹 이식 중입니다.";
+    const opposing = this.effect(source.guest.card, "character.active.adjacentOppCollabTensionDeltaThisTurn");
+    if (!effect.tag && !opposing.amount) return "사용 가능한 효과가 없거나 웹 이식 중입니다.";
     if (player.viewers < (source.guest.card.activeCost ?? 0)) return "효과에 필요한 시청자가 부족합니다.";
     if (source.guest.activeUsedTurn === this.turn) return "이번 턴에 효과를 이미 사용했습니다.";
-    const platform = Object.values(this.players).find((player) => player.slots.includes(source));
-    if (!platform?.slots.includes(target) || !this.adjacent(source, target) ||
-        !target.guest || target.guest.faceDown || !this.tagged(target.guest.card, effect.tag)) {
-      return "같은 방송 플랫폼의 인접한 앞면 #타비 캐릭터를 선택하세요.";
+    if (!this.adjacentOnBoard(source, target) || !target.guest || target.guest.faceDown ||
+        (opposing.amount ? target.guest.side === side : !this.tagged(target.guest.card, effect.tag))) {
+      return "효과를 적용할 인접 앞면 캐릭터가 없습니다.";
     }
     return "";
   }
@@ -512,7 +543,12 @@ class BroadcastMatch {
       const effect = this.effect(source.guest.card, "character.active.adjacentHpDownAndTensionUpForTag");
       this.players[side].viewers -= source.guest.card.activeCost ?? 0;
       source.guest.activeUsedTurn = this.turn;
-      for (const adjacent of targets) {
+      const opposing = this.effect(source.guest.card, "character.active.adjacentOppCollabTensionDeltaThisTurn");
+      if (opposing.amount) {
+        for (const adjacent of targets) this.changeTensionThisTurn(adjacent, opposing.amount);
+        this.log.unshift(`‘${source.guest.card.name}’ 효과 · 인접 상대 캐릭터 합방 텐션 감소.`);
+      }
+      for (const adjacent of effect.tag ? targets : []) {
         adjacent.guest.hp = Math.max(0, this.rawHp(adjacent) - Math.abs(effect.hp));
         adjacent.guest.tensionDelta = (adjacent.guest.tensionDelta ?? 0) + effect.tensionDelta;
         this.log.unshift(`‘${source.guest.card.name}’ 효과 · ‘${adjacent.guest.card.name}’ 체력 감소, 합방 텐션 증가.`);
@@ -545,6 +581,11 @@ class BroadcastMatch {
       }
     }
     return Math.max(0, gain);
+  }
+
+  completeAction() {
+    if (this.usedAction) return this.finishAction(this.actor);
+    return false;
   }
 
   finishAction(side) {
