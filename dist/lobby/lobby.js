@@ -19,7 +19,7 @@ function draw() {
   byId("deck-summary").innerHTML = `<strong>${title}</strong><p>${ready && selected >= 0 ? "저장한 프리셋으로 시작합니다." : description}</p>`;
   const start = byId("start");
   start.setAttribute("aria-disabled", !ready);
-  if (ready) start.href = selected < 0 ? "../battle/" : `../battle/?preset=${selected + 1}`;
+  if (ready) start.href = selected < 0 ? "../battle/?intro=1" : `../battle/?preset=${selected + 1}&intro=1`;
   else start.removeAttribute("href");
   byId("review-idol-label").hidden = selected >= 0;
   for (const id of ["create-room", "join-room"]) byId(id).disabled = !ready || connecting;
@@ -59,9 +59,9 @@ function drawResumes() {
   byId("resume-matches").replaceChildren(...buttons);
 }
 
-function continueMatch(state) {
+function continueMatch(state, intro = true) {
   if (state.phase === "waiting") return false;
-  location.replace("../battle/?online=1");
+  location.replace("../battle/?online=1" + (intro ? "&intro=1" : ""));
   return true;
 }
 
@@ -94,7 +94,7 @@ async function connect(operation, saved) {
   try {
     const { session, state } = await operation();
     onlineMatch.activate(session);
-    if (continueMatch(state)) return;
+    if (continueMatch(state, !saved)) return;
     waiting = session;
     byId("online-entry").hidden = true;
     byId("resume-matches").hidden = true;

@@ -268,7 +268,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
         const result = match.collab(seat.side, from.side, from.slot, to.side, to.slot);
         if (!result) fail(422, "illegal_collab");
         room.lastCollab = {
-          version: room.version + 1, cards: result.cards.map(cardView),
+          version: room.version + 1, sourceSlotId, slotId: targetId, cards: result.cards.map(cardView),
           before: result.before, tension: result.tension, after: result.after,
           defeated: result.defeated, counter: result.counter,
         };

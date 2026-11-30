@@ -55,6 +55,7 @@ test("two independent HTTP sessions share setup and turns without receiving each
     ["/battle/", /id="broadcast-setup"/],
     ["/deck/", /덱 편집/],
     ["/battle-online.js", /projectOnlineBattle/],
+    ["/battle-presentation.js", /battlePresentation/],
     ["/online-match.js", /\/api\/matches/],
   ]) {
     const page = await fetch(base + route);
@@ -230,6 +231,8 @@ test("movement and collab stay authoritative across follow-up, replay, reconnect
   assert.equal(participant(moved, a).slots.find((entry) => entry.id === centerA).character.instanceId, defender);
   assert.equal(state.actorId, b.state.selfId);
   await act(b, "collab", { sourceSlotId: centerB, slotId: centerA });
+  assert.equal(state.lastCollab.sourceSlotId, centerB);
+  assert.equal(state.lastCollab.slotId, centerA);
   assert.equal(state.lastCollab.cards[0].instanceId, attacker);
   assert.equal(state.lastCollab.cards[1].instanceId, defender);
   assert.equal(state.lastCollab.counter, true);

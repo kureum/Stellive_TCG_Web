@@ -105,18 +105,20 @@ function drawSide(key) {
     const stats = guest && !guest.faceDown
       ? `<span class="stats"><span>체력 <b>${statValue(match.hp(slot), guest.card.hpMax)}</b></span><span>텐션 <b>${statValue(match.tension(slot), guest.card.tension)}</b></span></span>` : "";
     let status = "";
-    const appearance = target?.type === "appear" && key === "player" &&
-      !match.appearError("player", target.index, slot, target.faceDown);
-    if (appearance) {
-      const action = target.faceDown ? "face-down" : "appear";
-      status = `<button class="appearance-target" data-action="${action}" data-side="${key}" ${coordinate} aria-label="${target.faceDown ? "뒷면 출연" : "앞면 출연"} 위치 (${x}, ${y})"></button>`;
+    let highlighted;
+    const mark = (action, label) => {
+      highlighted = action;
+      return `<button class="slot-target" data-action="${action}" data-side="${key}" ${coordinate} aria-label="${label} 위치 (${x}, ${y})"><span aria-hidden="true">${label}</span></button>`;
+    };
+    if (target?.type === "appear" && key === "player" && !match.appearError("player", target.index, slot, target.faceDown)) {
+      status = mark(target.faceDown ? "face-down" : "appear", target.faceDown ? "뒷면 출연" : "앞면 출연");
     } else if (target?.type === "flip" && target.slot === slot) {
       status = buttonForSlot("flip", key, slot, "플립 출연");
     } else if (target?.type === "move") {
       if (match.canMove("player", target.side, target.slot, key, slot)) {
-        status = buttonForSlot("move", key, slot, "이동");
+        status = mark("move", "이동");
       } else if (match.canCollab("player", target.side, target.slot, key, slot)) {
-        status = buttonForSlot("collab", key, slot, "합방");
+        status = mark("collab", "합방");
       }
     } else if (target?.type === "content" && !match.contentError("player", target.index, slot)) {
       status = buttonForSlot("content", key, slot, match.players.player.hand[target.index].contentType === "Lasting" ? "콘텐츠 설치" : "대상 선택");
@@ -127,7 +129,7 @@ function drawSide(key) {
     const content = slot.content
       ? cardButton(slot.content.card.id, slot.content.side === "enemy", `data-platform-owner="${slot.content.side}"`,
         false, guest ? "slot-content-card tucked" : "slot-content-card") : "";
-    return `<div class="slot occupied${appearance ? " can-appear" : ""}" ${coordinate}>
+    return `<div class="slot occupied${highlighted ? " can-target" : ""}" ${coordinate} data-target-kind="${highlighted ?? ""}">
       <div class="slot-art">${broadcast}${content}${character}</div>
       ${stats}${status ? `<div class="slot-controls">${status}</div>` : ""}
     </div>`;
@@ -207,7 +209,56 @@ function showCard(id, source = null, openTab = true) {
   if (openTab) showTab(false);
 }
 
+function presentationFrame() {
+  const frameCard = (card, side, hidden = false) => card && {
+    key: card.instanceId ?? card.cardId ?? card.id,
+    id: card.cardId ?? card.id,
+    side,
+    image: hidden ? "../assets/Card_Backside.webp" : art(card.cardId ?? card.id),
+  };
+  const sides = {};
+  for (const side of ["player", "enemy"]) {
+    const own = side === "player";
+    const player = match.players[side];
+    const projected = online && snapshot.participants.find(({ id }) => (id === snapshot.selfId) === own);
+    const hand = own ? (projected ? snapshot.private.hand : player.hand).map((card) => frameCard(card, side)) : [];
+    sides[side] = {
+      hand, handCount: player.hand.length, deck: player.main.length,
+      rest: (projected ? projected.rest : player.rest).map((card) => frameCard(card, side)),
+      slots: player.slots.map((slot) => {
+        const wire = projected && projected.slots.find(({ id }) => id === slot.id);
+        const key = `${slot.x}:${slot.y}`;
+        const hidden = online && snapshot.private.faceDown.find(({ slotId }) => slotId === slot.id)?.card;
+        const guest = slot.guest && (frameCard(hidden || (wire?.character?.cardId ? wire.character : slot.guest.card), slot.guest.side, slot.guest.faceDown)
+          ?? { key: "hidden:" + key, side: slot.guest.side });
+        return { id: slot.id, key, guest, guestRef: !online && slot.guest, faceDown: slot.guest?.faceDown,
+          content: frameCard(wire?.content ?? slot.content?.card, slot.content?.side),
+          broadcast: frameCard(wire?.broadcast ?? slot.broadcast, side) };
+      }),
+    };
+  }
+  const collab = online ? snapshot.lastCollab : match.afterCollab;
+  const locations = online && collab ? [collab.sourceSlotId, collab.slotId] : [];
+  return {
+    sides, phase: match.phase, turn: match.turn, actor: match.actor,
+    move: online && snapshot.lastMove,
+    collab: collab && (online ? collab.version : collab),
+    defeated: collab ? collab.cards.flatMap((card, index) => collab.defeated[index]
+      ? [{ key: card.instanceId ?? card.id, slotId: locations[index] }] : []) : [],
+  };
+}
+
+let previousFrame;
+let presentedVersion;
 function render() {
+  const present = !online || presentedVersion !== snapshot.version;
+  const before = present && battlePresentation.capture();
+  const previous = previousFrame;
+  if (present) {
+    previousFrame = presentationFrame();
+    if (online) presentedVersion = snapshot.version;
+  }
+
   const myAction = match.actor === "player";
   byId("round").textContent = String(match.turn).padStart(2, "0");
   byId("owner").textContent = match.phase === "finished" ? "대전 종료" : myAction ? "내 턴" : "상대 턴";
@@ -230,6 +281,10 @@ function render() {
   byId("hand").innerHTML = player.hand.map((card, index) => cardButton(card.id, false, `data-hand-index="${index}"`)).join("");
   byId("hand-count").textContent = player.hand.length + "장";
   if (selection) showCard(selection, detailSource, false);
+  const frame = previousFrame;
+  if (present) requestAnimationFrame(() => {
+    if (previousFrame === frame) battlePresentation.update(previous, frame, before);
+  });
 }
 
 function waitForOpponent() {
@@ -266,6 +321,7 @@ function reset() {
   byId("close-zone").textContent = "닫기";
   match = new BroadcastMatch(playerDeck, enemyDeck);
   displayedViewers.clear();
+  previousFrame = undefined;
   selection = match.players.player.idol.id;
   detailSource = null;
   target = null;
@@ -509,7 +565,7 @@ document.addEventListener("click", (event) => {
     if (index === undefined || !match.players.player.slots.some((slot) => !match.appearError("player", index, slot, faceDown))) return;
     target = { type: "appear", index, faceDown, hint: `강조된 방송 슬롯을 선택해 ${faceDown ? "뒷면" : "앞면"}으로 출연시키세요.` };
     render();
-    byId("player").querySelector(".appearance-target")?.focus({ preventScroll: true });
+    byId("player").querySelector(".slot-target")?.focus({ preventScroll: true });
   } else if (button.dataset.reaction) {
     sendOnline({ type: button.dataset.reaction === "accept" ? "acceptReaction" : "declineReaction",
       slotId: button.dataset.reactionSlot });
@@ -893,10 +949,12 @@ function startOnline() {
   setInterval(refreshOnline, 850);
   setInterval(onlineStatus, 1000);
   refreshOnline();
+  if (parameters.has("intro")) battlePresentation.intro();
 }
 
 if (online) startOnline();
 else {
+  if (parameters.has("intro")) battlePresentation.intro();
   reset();
   byId("reset").hidden = false;
   document.querySelector("main").hidden = false;
