@@ -627,3 +627,26 @@ test("adjacent opponent tension effects cross the front rows and expire when the
   assert.equal(match.tension(opponent), 6);
   assert.equal(match.tension(far), 7);
 });
+
+test("negative effect inversion applies only to the activating side's tagged sources this turn", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const tabi = rules.inspect(deck("IDOL-STL04"), cards).groups;
+  const match = new BroadcastMatch(tabi, tabi, () => 0);
+  match.phase = "main";
+  match.players.player.hand = [cards.get("CNTS-STR001")];
+  match.players.player.viewers = 24000;
+  assert.equal(match.useContent("player", 0), true);
+  assert.equal(match.players.player.viewers, 14000);
+  const tagged = cards.get("CHTR-PST004");
+  const slot = match.slot("player", 2, 2);
+  slot.broadcast = cards.get("BRST-STL001");
+  slot.guest = { card: tagged, side: "player" };
+  assert.equal(match.effectAmount("enemy", tagged, -2), -2);
+  assert.equal(match.effectAmount("player", cards.get("CHTR-STR004"), -2), -2);
+  assert.equal(match.effectAmount("player", tagged, 2), 2);
+  match.retire(slot);
+  assert.equal(match.players.player.viewers, 24000);
+  match.turn++;
+  assert.equal(match.effectAmount("player", tagged, -2), -2);
+});

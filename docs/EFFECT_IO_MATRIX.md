@@ -6,7 +6,7 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 
 ## 남은 카드
 
-현재 웹 카드 43장 중 **19장**에 미구현 또는 부분 구현 효과가 있다. **15장**은 구현 경로가 있지만 효과별 검수 또는 Unity 판정 대조가 남았다. 나머지는 관련 경로를 검증한 8장과 효과가 없는 저스트 채팅 1장이다. 여러 효과가 있는 카드는 가장 작업이 많이 남은 효과 기준으로 한 번만 집계했다.
+현재 웹 카드 43장 중 **18장**에 미구현 또는 부분 구현 효과가 있다. **15장**은 구현 경로가 있지만 효과별 검수 또는 Unity 판정 대조가 남았다. 나머지는 관련 경로를 검증한 9장과 효과가 없는 저스트 채팅 1장이다. 여러 효과가 있는 카드는 가장 작업이 많이 남은 효과 기준으로 한 번만 집계했다.
 
 
 | effectRef | 타이밍 | 카드 ID | Unity 분류 / 우선순위 | 웹 상태 |
@@ -39,7 +39,7 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `content.forbidOpponentAttackUntilNextTurn` | PostCollab | CNTS-STR013 | PersistentStatus / D | INTEGRATED (로컬) |
 | `content.forceOpponentFlipOrSack` | Content | CNTS-STR007 | OpponentChoiceSelection / F | 온라인 검증 · 상대 전용 비용·응답, 거절, 재접속, 중복 요청. 발동자 소유 방송의 상대 컨트롤 카드도 엔진 검증. |
 | `content.forceOpponentSummonOrSackFromHand` | Content | CNTS-STR011 | PrivateSelection / C | 온라인 명령 연결 · 무작위 공개, 가능한 출연 거절 차단, 불가능 시 휴식 존 이동 검증. |
-| `content.invertNegativeAmountForTagThisTurn` | Content | CNTS-STR001 | PersistentStatus / D | NOT_STARTED |
+| `content.invertNegativeAmountForTagThisTurn` | Content | CNTS-STR001 | PersistentStatus / D | 엔진 검증 · 이번 턴에 내 #뿡댕이 효과가 발생시키는 음수 수치 반전. |
 | `content.lasting.buffTagTensionAndHp` | Content | CNTS-STR015 | PersistentStatus / D | 온라인 HTTP 검증 · 슬롯 설치 및 #린 체력 보정 |
 | `content.lockBroadcastIdNoMoveNoKOUntilNextEnd` | Content | CNTS-STR003 | PersistentStatus / D | NOT_STARTED |
 | `content.moveOwnCharToEmptyOrBattleIfTagged` | Content | CNTS-STR002 | PublicSelection / B | NOT_STARTED |

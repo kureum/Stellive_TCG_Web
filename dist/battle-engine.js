@@ -228,15 +228,20 @@ class BroadcastMatch {
     return fromSide === toSide ? this.adjacent(from, to) : from.y === 2 && to.y === 2 && from.x + to.x === 4;
   }
 
+  effectAmount(side, card, amount) {
+    const invert = this.players[side].negativeInvert;
+    return amount < 0 && invert?.turn === this.turn && this.tagged(card, invert.tag) ? -amount : amount;
+  }
+
   retire(slot) {
     const { card, side } = slot.guest;
     const player = this.players[side];
     player.rest.push(card);
     slot.guest = null;
     const gain = this.effect(card, "character.rest.gainViewers").amount ?? 0;
-    const loss = Math.abs(this.effect(card, "character.rest.loseViewers").amount ?? 0);
+    const loss = -Math.abs(this.effect(card, "character.rest.loseViewers").amount ?? 0);
     const leave = this.effect(slot.broadcast, "broadcast.always.gainViewersWhenOccupantLeaves").amount ?? 0;
-    player.viewers = Math.max(0, player.viewers + gain - loss + leave);
+    player.viewers = Math.max(0, player.viewers + gain + this.effectAmount(side, card, loss) + leave);
   }
 
   canStayAtZero(slot) {
@@ -349,7 +354,7 @@ class BroadcastMatch {
     if (ref === "content.forceOpponentSummonOrSackFromHand") {
       return this.players[this.opponent(side)].hand.length ? "" : "상대 손패가 비어 있습니다.";
     }
-    if (ref === "content.drawThenDiscard") return "";
+    if (ref === "content.drawThenDiscard" || ref === "content.invertNegativeAmountForTagThisTurn") return "";
     if (ref === "content.returnUpToNFromRestToDeck") {
       return player.rest.length ? "" : "휴식 존에 덱으로 되돌릴 카드가 없습니다.";
     }
@@ -367,7 +372,9 @@ class BroadcastMatch {
       slot.content = { card, side };
     } else {
       player.rest.push(card);
-      if (ref === "content.forceOpponentFlipOrSack") {
+      if (ref === "content.invertNegativeAmountForTagThisTurn") {
+        player.negativeInvert = { tag: card.effects[0].params.tag, turn: this.turn };
+      } else if (ref === "content.forceOpponentFlipOrSack") {
         const opponent = this.opponent(side);
         const cost = slot.guest.card.appearCost * 2;
         this.contentChoice = { side: opponent, kind: "forcedFlip", slot, cost };
@@ -494,7 +501,7 @@ class BroadcastMatch {
     if (!effect.amount) return;
     for (const slot of this.allSlots()) {
       if (slot.guest && !slot.guest.faceDown && slot.guest.side !== source.guest.side && this.adjacentOnBoard(source, slot)) {
-        this.changeTensionThisTurn(slot, effect.amount);
+        this.changeTensionThisTurn(slot, this.effectAmount(source.guest.side, source.guest.card, effect.amount));
       }
     }
   }
@@ -545,13 +552,14 @@ class BroadcastMatch {
       source.guest.activeUsedTurn = this.turn;
       const opposing = this.effect(source.guest.card, "character.active.adjacentOppCollabTensionDeltaThisTurn");
       if (opposing.amount) {
-        for (const adjacent of targets) this.changeTensionThisTurn(adjacent, opposing.amount);
+        for (const adjacent of targets) this.changeTensionThisTurn(adjacent, this.effectAmount(side, source.guest.card, opposing.amount));
         this.log.unshift(`‘${source.guest.card.name}’ 효과 · 인접 상대 캐릭터 합방 텐션 감소.`);
       }
       for (const adjacent of effect.tag ? targets : []) {
-        adjacent.guest.hp = Math.max(0, this.rawHp(adjacent) - Math.abs(effect.hp));
+        const delta = this.effectAmount(side, source.guest.card, -Math.abs(effect.hp));
+        adjacent.guest.hp = Math.max(0, Math.min(this.rawMaxHp(adjacent), this.rawHp(adjacent) + delta));
         adjacent.guest.tensionDelta = (adjacent.guest.tensionDelta ?? 0) + effect.tensionDelta;
-        this.log.unshift(`‘${source.guest.card.name}’ 효과 · ‘${adjacent.guest.card.name}’ 체력 감소, 합방 텐션 증가.`);
+        this.log.unshift(`‘${source.guest.card.name}’ 효과 · ‘${adjacent.guest.card.name}’ 체력 ${delta < 0 ? "감소" : "증가"}, 합방 텐션 증가.`);
         if (this.hp(adjacent) <= 0) this.retire(adjacent);
       }
     }
