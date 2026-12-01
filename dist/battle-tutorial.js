@@ -64,24 +64,24 @@ const battleTutorial = (() => {
         ["속성과 해시태그", "매력 속성은 덱 편성에, 해시태그는 다른 효과의 검색 대상이나 조건 판정에 쓰여요.", "뇨오오오의 #말버릇 태그는 #말버릇 콘텐츠를 찾는 효과에 쓰여요."],
       ]],
     },
-    { title: "중앙에 첫 방송 설치", text: "첫 방송을 열어 볼까요? 내 앞줄 중앙에서 방송 설치를 누르고 저스트 채팅을 설치해요.", allow: [action("setup", 2), '[data-install-card]', '[data-broadcast-preview]'], done: (m) => m.installed("player") === 1 },
-    { title: "옆 슬롯에 방송 확장", text: "이번에는 방송을 옆으로 넓혀 봐요! 새 방송은 설치한 방송의 상하좌우에 붙여야 해요. 왼쪽 앞줄에 저스트 채팅을 놓아 주세요. 이번 실습에서는 양쪽이 두 장씩 설치해요.", allow: [action("setup", 1), '[data-install-card]', '[data-broadcast-preview]'], done: (m) => m.phase === "main" },
+    { title: "중앙에 첫 방송 설치", text: "첫 방송을 열어 볼까요? 내 앞줄 중앙에서 방송 설치를 누르고 저스트 채팅을 설치해요.", allow: [action("setup", 2), `[data-install-card="${ids.broadcast}"]`, '[data-broadcast-preview]'], done: (m) => m.installed("player") === 1 },
+    { title: "옆 슬롯에 방송 확장", text: "이번에는 방송을 옆으로 넓혀 봐요! 새 방송은 설치한 방송의 상하좌우에 붙여야 해요. 왼쪽 앞줄에 저스트 채팅을 놓아 주세요. 이번 실습에서는 양쪽이 두 장씩 설치해요.", allow: [action("setup", 1), `[data-install-card="${ids.broadcast}"]`, '[data-broadcast-preview]'], done: (m) => m.phase === "main" },
     { title: "손패에서 뒷면 출연", text: "손패에서 아오쿠모 사카밤바스피스 린을 고르고, 카드 상세에서 뒷면 출연을 누른 뒤 왼쪽 방송에 놓아 봐요! 뒷면 출연은 턴마다 한 번, 코스트가 10,000 미만인 캐릭터에만 가능해요. 시청자는 쓰지 않아요.", allow: [hand(ids.guest), '[data-appearance-mode="back"]', action("face-down", 1)], done: (m) => Boolean(m.slot("enemy", 2, 2).guest) },
     { title: "행동권과 패스", text: "이번엔 상대 차례! 내가 뒷면 출연을 마치자 행동권이 넘어갔고, 상대도 뒷면으로 출연했어요. 출연·이동·합방·액티브·콘텐츠 사용을 마치면 상대에게 행동권이 넘어가요. 양쪽이 연속으로 패스하면 다음 턴이 시작돼요. 패스를 눌러 볼까요?", allow: "#end", done: (m) => m.turn >= 2 },
-    { title: "시청자 증가와 플립 출연", text: "2턴이 시작됐어요! 준비 단계에 양쪽이 한 장씩 뽑고 시청자를 얻었어요. 내 뒷면 카드를 고르고 플립 출연을 눌러 보세요. 시청자 5,000명을 쓰면 린이 앞면으로 등장해요!", allow: [source(1), action("flip", 1)], done: (m) => m.slot("player", 1, 2).guest?.faceDown === false && m.slot("enemy", 2, 2).guest?.faceDown === false },
+    { title: "시청자 증가와 플립 출연", text: "2턴이 시작됐어요! 준비 단계에 양쪽이 한 장씩 뽑고 시청자를 얻었어요. 내 뒷면 카드를 고르고 플립 출연을 눌러 보세요. 시청자 5,000명을 쓰면 아오쿠모 사카밤바스피스 린이 앞면으로 등장해요!", allow: [source(1), action("flip", 1)], done: (m) => m.slot("player", 1, 2).guest?.faceDown === false && m.slot("enemy", 2, 2).guest?.faceDown === false },
     { title: "패시브와 액티브", text: "패시브와 액티브, 둘의 차이를 알아봐요! 패시브는 조건이 맞으면 자동으로 적용되고, 액티브는 카드 상세에서 효과 사용을 눌러 발동해요. 타이밍과 비용은 카드에서 확인할 수 있어요. 출연한 턴에는 보통 이동이나 합방을 할 수 없어요.", allow: next, examples: [["CHTR-PST001", "패시브 · 표독한 뿡댕이"], [ids.guest, "액티브 · 아오쿠모 사카밤바스피스 린"]] },
-    { title: "다음 턴으로", text: "패스를 눌러 다음 턴으로 가 볼까요? 준비 단계가 지나면 린이 이동할 수 있어요.", allow: "#end", done: (m) => m.turn >= 3 },
-    { title: "인접한 방송으로 이동", text: "린을 옆 방송으로 옮겨 볼까요? 왼쪽의 린을 고르고 파랗게 표시된 중앙 방송을 눌러 주세요. 이동을 마치면 행동권이 상대에게 넘어가요.", allow: [source(1), action("move", 2)], done: (m) => Boolean(center(m).guest) },
-    { title: "캐릭터 액티브 사용", text: "이번에는 린의 액티브를 써 봐요! 중앙의 린을 고르고 효과 사용을 눌러 주세요. 시청자 5,000명을 쓰면 인접한 상대 캐릭터의 합방 텐션이 이번 턴에 1 낮아져요.", allow: [source(2), useCard(ids.guest)], done: (m) => center(m).guest?.activeUsedTurn === m.turn },
+    { title: "다음 턴으로", text: "패스를 눌러 다음 턴으로 가 볼까요? 준비 단계가 지나면 아오쿠모 사카밤바스피스 린이 이동할 수 있어요.", allow: "#end", done: (m) => m.turn >= 3 },
+    { title: "인접한 방송으로 이동", text: "아오쿠모 사카밤바스피스 린을 옆 방송으로 옮겨 볼까요? 왼쪽의 아오쿠모 사카밤바스피스 린을 고르고 파랗게 표시된 중앙 방송을 눌러 주세요. 이동을 마치면 행동권이 상대에게 넘어가요.", allow: [source(1), action("move", 2)], done: (m) => Boolean(center(m).guest) },
+    { title: "캐릭터 액티브 사용", text: "이번에는 아오쿠모 사카밤바스피스 린의 액티브를 써 봐요! 중앙의 아오쿠모 사카밤바스피스 린을 고르고 효과 사용을 눌러 주세요. 시청자 5,000명을 쓰면 인접한 상대 캐릭터의 합방 텐션이 이번 턴에 1 낮아져요.", allow: [source(2), useCard(ids.guest)], done: (m) => center(m).guest?.activeUsedTurn === m.turn },
     { title: "콘텐츠의 세 가지 종류", text: "콘텐츠 세 종류를 만나 볼까요? 즉시형은 사용을 마치면 휴식 존으로 가고, 지속형은 방송에 설치돼 효과가 이어져요. 합방형은 카드에 적힌 합방 전후 타이밍에 쓸 수 있어요.", allow: next, examples: [[ids.instant, "즉시형 · 뇨오오오"], [ids.lasting, "지속형 · 빠빠 빠빠빠빠 빠빠빠빠"], [ids.collab, "합방형 · 누룽지"]] },
     { title: "즉시형 콘텐츠 사용", text: "손패의 뇨오오오를 열고 카드 사용을 눌러 볼까요? 먼저 두 장을 뽑아요. 이번 실습에서는 강조된 손패 두 장을 차례로 골라 휴식 존에 보내 봐요.", allow: [hand(ids.instant), useCard(ids.instant), '[data-confirm-content]', '[data-content-choice="2"]'], done: (m) => used(m, ids.instant) && !m.contentChoice },
-    { title: "합방 준비", text: "린은 이번 턴에 이미 이동했어요. 같은 캐릭터로 일반 합방을 시작하려면 다음 턴까지 기다려야 해요. 패스를 눌러 다음 턴을 준비해요!", allow: "#end", done: (m) => m.turn >= 4 },
-    { title: "지속형 콘텐츠 설치", text: "빠빠 빠빠빠빠 빠빠빠빠를 골라 카드 사용을 누르고, 린이 있는 내 중앙 방송에 설치해 봐요. 그 방송에 출연 중인 #린 캐릭터의 체력과 텐션이 올라가요!", allow: [hand(ids.lasting), useCard(ids.lasting), action("content", 2)], done: (m) => center(m).content?.card.id === ids.lasting },
-    { title: "상대와 합방", text: "드디어 합방이에요! 중앙의 린을 고르고 붉게 강조된 상대 중앙 방송을 눌러요. 내 텐션만큼 상대 체력이 줄고, 상대가 살아남으면 반격해요.", allow: [source(2), enemyCollab], done: (m) => Boolean(m.afterCollab) },
-    { title: "합방형 콘텐츠 사용", text: "합방 창에서 누룽지를 써 볼까요? 방금 합방한 내 린의 체력을 3 회복해요.", allow: '[data-post-collab]', done: (m) => used(m, ids.collab) },
+    { title: "합방 준비", text: "아오쿠모 사카밤바스피스 린은 이번 턴에 이미 이동했어요. 같은 캐릭터로 일반 합방을 시작하려면 다음 턴까지 기다려야 해요. 패스를 눌러 다음 턴을 준비해요!", allow: "#end", done: (m) => m.turn >= 4 },
+    { title: "지속형 콘텐츠 설치", text: "빠빠 빠빠빠빠 빠빠빠빠를 골라 카드 사용을 누르고, 아오쿠모 사카밤바스피스 린이 있는 내 중앙 방송에 설치해 봐요. 그 방송에 출연 중인 #린 캐릭터의 체력과 텐션이 올라가요!", allow: [hand(ids.lasting), useCard(ids.lasting), action("content", 2)], done: (m) => center(m).content?.card.id === ids.lasting },
+    { title: "상대와 합방", text: "드디어 합방이에요! 중앙의 아오쿠모 사카밤바스피스 린을 고르고 붉게 강조된 상대 중앙 방송을 눌러요. 내 텐션만큼 상대 체력이 줄고, 상대가 살아남으면 반격해요.", allow: [source(2), enemyCollab], done: (m) => Boolean(m.afterCollab) },
+    { title: "합방형 콘텐츠 사용", text: "합방 창에서 누룽지를 써 볼까요? 방금 합방한 내 아오쿠모 사카밤바스피스 린의 체력을 3 회복해요.", allow: '[data-post-collab]', done: (m) => used(m, ids.collab) },
     { title: "합방 결과 확인", text: "양쪽 체력이 어떻게 바뀌었는지 확인하고 합방을 종료해요. 방금 쓴 누룽지는 휴식 존으로 가요.", allow: "#close-collab", done: (m) => !m.afterCollab },
     { title: "다음 합방 준비", text: "한 번 더 합방할 준비를 해 볼까요? 패스로 다음 턴에 들어가요. 이번에는 체력이 얼마 남지 않은 상대를 퇴장시킬 수 있어요.", allow: "#end", done: (m) => m.turn >= 5 },
-    { title: "캐릭터 퇴장시키기", text: "다시 합방할 차례예요! 중앙의 린을 고르고 상대 중앙 방송을 눌러 봐요.", allow: [source(2), enemyCollab], done: (m) => Boolean(m.afterCollab) },
+    { title: "캐릭터 퇴장시키기", text: "다시 합방할 차례예요! 중앙의 아오쿠모 사카밤바스피스 린을 고르고 상대 중앙 방송을 눌러 봐요.", allow: [source(2), enemyCollab], done: (m) => Boolean(m.afterCollab) },
     { title: "휴식 존으로 이동", text: "상대 체력이 0이 됐어요! 퇴장한 카드는 휴식 존으로 이동해요. 이제 합방을 종료해 주세요.", allow: "#close-collab", done: (m) => !m.afterCollab },
     { title: "휴식 존 열기", text: "퇴장한 카드는 어디로 갔을까요? 상대 휴식 존을 열어 확인해 봐요. 사용을 마친 콘텐츠도 해당 플레이어의 휴식 존으로 가요.", allow: ['[data-side="enemy"][data-zone="rest"]', "#close-zone"], done: () => open("zone") },
     { title: "대전 기록 확인", text: "이번 대전을 되짚어 볼까요? 휴식 존 창을 닫고 오른쪽 대전 기록 탭을 열어요. 방송 설치부터 효과·합방·턴 진행까지 최신순으로 볼 수 있어요.", allow: ["#close-zone", "#log-tab"], done: () => document.getElementById("log-tab").getAttribute("aria-pressed") === "true" && !open("zone") },
@@ -94,16 +94,27 @@ const battleTutorial = (() => {
   const selectors = () => Array.isArray(steps[index].allow) ? steps[index].allow.join(",") : steps[index].allow;
 
   function matchFor(cards, BroadcastMatch) {
-    const makeDeck = (idol, opening) => ({
+    const repeatCards = (entries) => entries.flatMap(([id, count]) => Array(count).fill(id));
+    const makeDeck = (idol, broadcasts, main) => ({
       Idol: [{ ...cards.get(idol), maxBroadcastSlots: 2 }],
-      Broadcast: Array.from({ length: 2 }, () => cards.get(ids.broadcast)),
-      Main: [...opening, ...Array.from({ length: 35 }, () => "CHTR-PST005")].map((id) => cards.get(id)),
+      Broadcast: broadcasts.map((id) => cards.get(id)),
+      Main: main.map((id) => cards.get(id)),
     });
-    // Returning a value just below 1 preserves deck order during Fisher–Yates.
+    const starter = repeatCards([
+      ["CHTR-PST005", 3], ["CHTR-PST007", 3], ["CHTR-PST006", 3], ["CHTR-STR005", 3],
+      [ids.guest, 2], ["CHTR-STR006", 2], ["CHTR-STR008", 3], ["CHTR-STR009", 2],
+      ["CHTR-STR010", 1], ["CNTS-STR016", 3], [ids.lasting, 2], ["CNTS-STR014", 1],
+      ["CNTS-STR011", 3], [ids.instant, 3], ["CNTS-STR013", 3], ["CNTS-STR009", 2],
+      [ids.collab, 1], // Tutorial loan replaces one copy of 빙하기 to preserve the healing exercise.
+    ]);
+    const opening = [ids.guest, ids.instant, ids.lasting, ids.collab, "CHTR-PST005",
+      "CHTR-STR005", "CHTR-PST006", "CHTR-STR010", "CNTS-STR016"];
+    for (const id of opening) starter.splice(starter.indexOf(id), 1);
+    // The tutorial uses the real engine with the opening and draw order fixed.
     const fixedOrder = () => 1 - Number.EPSILON;
     const match = new BroadcastMatch(
-      makeDeck("IDOL-STL10", [ids.guest, ids.instant, ids.lasting, ids.collab, "CHTR-PST005"]),
-      makeDeck("IDOL-STL04", [ids.rival, "CHTR-PST005", "CHTR-PST005", "CHTR-PST005", "CHTR-PST005"]), fixedOrder);
+      makeDeck("IDOL-STL10", repeatCards([[ids.broadcast, 3], ["BRST-STL007", 3], ["BRST-STL010", 3]]), [...opening, ...starter]),
+      makeDeck("IDOL-STL04", Array(2).fill(ids.broadcast), [ids.rival, ...Array(39).fill("CHTR-PST005")]), fixedOrder);
     match.first = match.actor = "player";
     return match;
   }

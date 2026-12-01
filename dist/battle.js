@@ -629,7 +629,15 @@ function dismissZone(event) {
   }
 }
 
+let collabPlayback;
+
 function drawCollabFollowup() {
+  if (collabPlayback?.playing) {
+    byId("close-collab").disabled = true;
+    byId("collab-followup").textContent = "합방 진행 중";
+    return;
+  }
+  byId("close-collab").disabled = false;
   if (online) {
     const waitingForOther = Boolean(snapshot.selectionPlayerId && snapshot.selectionPlayerId !== snapshot.selfId);
     const paused = Boolean(snapshot.disconnected.length);
@@ -654,19 +662,109 @@ function drawCollabFollowup() {
   if (tutorial) battleTutorial.highlight();
 }
 
+function drawCollabStats(playback, index, changes) {
+  const previous = playback.stats[index];
+  const stats = { ...previous, ...changes };
+  playback.stats[index] = stats;
+  for (const key of ["hp", "tension"]) {
+    const cell = playback.figures[index].querySelector(`[data-collab-stat="${key}"]`);
+    cell.textContent = stats[key];
+    const delta = stats[key] - previous[key];
+    if (delta) {
+      cell.parentElement.dataset.change = delta > 0 ? "up" : "down";
+      cell.nextElementSibling.textContent = delta > 0 ? `+${delta}` : String(delta);
+    }
+  }
+}
+
+async function advanceCollabPlayback(events) {
+  const playback = collabPlayback;
+  if (!playback || !byId("collab-window").open) return;
+  playback.events = events;
+  if (playback.playing || playback.cursor >= events.length) return;
+  playback.playing = true;
+  drawCollabFollowup();
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const wait = (ms) => new Promise((resume) => {
+    if (reducedMotion) resume();
+    else setTimeout(resume, ms);
+  });
+  const current = () => collabPlayback === playback && byId("collab-window").open;
+  const beat = byId("collab-beat");
+  while (current() && playback.cursor < playback.events.length) {
+    const event = playback.events[playback.cursor++];
+    const target = playback.figures[event.index];
+    const attacker = playback.figures[1 - event.index];
+    for (const figure of playback.figures) {
+      figure.querySelectorAll("[data-change]").forEach((node) => delete node.dataset.change);
+      figure.querySelectorAll(".collab-delta").forEach((node) => { node.textContent = ""; });
+    }
+    beat.dataset.beat = event.kind;
+    if (event.kind === "hit") {
+      beat.textContent = event.index === 1 ? "선공 공격" : "후공 반격";
+      const origin = attacker.querySelector("img").getBoundingClientRect();
+      const destination = target.querySelector("img").getBoundingClientRect();
+      const distance = event.index === 1 ? destination.left - origin.right + 8 : destination.right - origin.left - 8;
+      attacker.style.setProperty("--approach", `${distance}px`);
+      attacker.classList.add("collab-lunge");
+      await wait(260);
+      if (!current()) return;
+      target.classList.add("collab-hit");
+      drawCollabStats(playback, event.index, event.stats);
+      await wait(570);
+      attacker.classList.remove("collab-lunge");
+      target.classList.remove("collab-hit");
+    } else if (event.kind === "retire") {
+      beat.textContent = `${playback.cards[event.index].name} · 휴식 존으로 이동`;
+      if (event.stats) drawCollabStats(playback, event.index, event.stats);
+      target.classList.add("collab-defeated");
+      target.querySelector(".collab-retired").hidden = false;
+      await wait(460);
+    } else {
+      const card = cards.get(event.cardId);
+      const timing = { pre: "합방 전", post: "합방 후", rest: "휴식 효과" }[event.timing];
+      beat.textContent = `${timing} · ${card.name}`;
+      playback.effect.src = art(card.id);
+      playback.effect.hidden = false;
+      await wait(450);
+      if (!current()) return;
+      drawCollabStats(playback, event.index, event.stats ?? {});
+      await wait(630);
+      playback.effect.hidden = true;
+    }
+  }
+  if (!current()) return;
+  playback.playing = false;
+  beat.textContent = "합방 결과";
+  delete beat.dataset.beat;
+  if (online && snapshot.phase === "finished") showOnlineResult();
+  else drawCollabFollowup();
+}
+
 function openCollab(result) {
   target = null;
   render();
-  byId("collab-stage").innerHTML = result.cards.map((card, index) =>
-    `<figure class="collab-card ${index === 0 ? "collab-guest" : "collab-host"}${result.counter ? " collab-counter" : ""}${result.defeated[index] ? " collab-defeated" : ""}">
-      <img src="${art(card.id)}" alt=""><figcaption><strong>${card.name}</strong><small>텐션 ${statValue(result.tension[index], card.tension)} · 체력 ${statValue(result.before[index], card.hpMax)} → ${statValue(result.after[index], card.hpMax)}</small>${result.defeated[index] ? "<small>휴식 존으로 이동</small>" : ""}</figcaption>
-    </figure>`).join('<span class="collab-impact" aria-hidden="true">✦</span>');
-  drawCollabFollowup();
+  const stage = byId("collab-stage");
+  stage.innerHTML = result.cards.map((card, index) =>
+    `<figure class="collab-card ${index === 0 ? "collab-guest" : "collab-host"}">
+      <img src="${art(card.id)}" alt=""><figcaption><small>${index === 0 ? "선공" : "후공"}</small><strong>${card.name}</strong>
+      <span class="collab-stats"><span>텐션 <b data-collab-stat="tension"></b><i class="collab-delta"></i></span>
+      <span>체력 <b data-collab-stat="hp"></b><i class="collab-delta"></i></span></span>
+      <small class="collab-retired" hidden>휴식 존으로 이동</small></figcaption>
+    </figure>`).join('<span class="collab-impact" aria-hidden="true">✦</span>') +
+    '<img class="collab-effect-card" alt="" hidden>';
+  const initial = result.initial ?? result.before.map((hp, index) => ({ hp, tension: result.tension[index] }));
+  collabPlayback = { cards: result.cards, stats: initial.slice(), figures: [...stage.querySelectorAll(".collab-card")],
+    effect: stage.querySelector(".collab-effect-card"), cursor: 0, events: [], playing: false };
+  initial.forEach((stats, index) => drawCollabStats(collabPlayback, index, stats));
   if (!byId("collab-window").open) byId("collab-window").showModal();
+  void advanceCollabPlayback(result.timeline ?? []);
+  drawCollabFollowup();
   if (tutorial) battleTutorial.highlight();
 }
 
 function finishCollab() {
+  if (collabPlayback?.playing) return;
   if (online) {
     if (snapshot.disconnected.length) return;
     if (!snapshot.selectionPlayerId) byId("collab-window").close();
@@ -749,6 +847,7 @@ document.addEventListener("click", (event) => {
       updateContentChoice();
     }
   } else if (button.dataset.postCollab !== undefined) {
+    if (collabPlayback?.playing) return;
     if (online) {
       sendOnline({ type: "useCollabContent", cardInstanceId: snapshot.private.hand[Number(button.dataset.postCollab)]?.instanceId });
       return;
@@ -762,6 +861,7 @@ document.addEventListener("click", (event) => {
         return updateContentChoice();
       }
       render();
+      void advanceCollabPlayback(match.afterCollab.timeline);
       drawCollabFollowup();
     }
   } else if (broadcastPreview) {
@@ -878,6 +978,9 @@ cardPreview.addEventListener("close", () => {
 byId("close-zone").addEventListener("click", dismissZone);
 byId("zone").addEventListener("cancel", dismissZone);
 byId("close-collab").addEventListener("click", finishCollab);
+byId("collab-window").addEventListener("close", () => {
+  if (!byId("collab-window").open) collabPlayback = undefined;
+});
 byId("collab-window").addEventListener("cancel", (event) => {
   event.preventDefault();
   finishCollab();
@@ -1023,7 +1126,14 @@ function applyOnline(next) {
     if (!byId("zone").open) byId("zone").showModal();
   }
   if (next.phase === "finished") {
-    showOnlineResult();
+    if (next.lastCollab && previous && collabVersion !== next.lastCollab.version && next.lastCollab.timeline?.length &&
+        next.lastCollab.version > previous.version) {
+      if (previous.contentSelectionPlayerId === next.selfId) updateContentChoice();
+      openOnlineCollab(next.lastCollab);
+    } else {
+      if (byId("collab-window").open && next.lastCollab?.timeline) void advanceCollabPlayback(next.lastCollab.timeline);
+      if (!collabPlayback?.playing) showOnlineResult();
+    }
   } else if (next.contentSelectionPlayerId === next.selfId) {
     byId("collab-window").close();
     if (next.private.contentChoice) updateContentChoice();
@@ -1035,14 +1145,19 @@ function applyOnline(next) {
     }
   } else if (next.lastCollab && collabVersion !== next.lastCollab.version) {
     if (previous?.contentSelectionPlayerId === next.selfId) updateContentChoice();
-    collabVersion = next.lastCollab.version;
-    const { cards: entries, ...result } = next.lastCollab;
-    openCollab({ ...result, cards: entries.map(({ cardId }) => cards.get(cardId)) });
+    openOnlineCollab(next.lastCollab);
   } else if (previous?.contentSelectionPlayerId === next.selfId) {
     updateContentChoice();
   } else if (byId("collab-window").open) {
+    if (next.lastCollab?.timeline) void advanceCollabPlayback(next.lastCollab.timeline);
     drawCollabFollowup();
   }
+}
+
+function openOnlineCollab(event) {
+  collabVersion = event.version;
+  const { cards: entries, ...result } = event;
+  openCollab({ ...result, cards: entries.map(({ cardId }) => cards.get(cardId)) });
 }
 
 function exitOnline(href) {

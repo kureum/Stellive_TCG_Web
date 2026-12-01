@@ -122,24 +122,32 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
 .detail-action button:disabled{opacity:.58;cursor:default}
 .detail-action p{color:var(--muted);font-size:.8rem}
 .collab-window{width:min(640px,92vw);max-width:none}
-.collab-stage{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;padding:25px 0 16px}
-.collab-card{--approach:23px;margin:0;min-width:0;text-align:center}
-.collab-host{--approach:-23px}
-.collab-card img{display:block;width:clamp(78px,24vw,146px);aspect-ratio:427/620;object-fit:contain;margin:auto;border-radius:8px;border:1px solid #9b95ce;box-shadow:0 5px 25px #070912;background:#1d2440;animation:collab-strike .8s ease-in-out both}
-.collab-host:not(.collab-counter) img{animation-name:collab-hit}
-.collab-host.collab-counter img{animation-delay:.38s}
-.collab-defeated img{animation:collab-strike .8s ease-in-out both,collab-exit .45s 1.05s ease-in forwards}
-.collab-host.collab-defeated img{animation-name:collab-hit,collab-exit}
-.collab-card figcaption{display:grid;gap:4px;margin-top:10px;font-size:.86rem}
-.collab-impact{font-size:1.65rem;color:#d9c7ff;animation:collab-flash .8s ease both}
+.collab-beat{min-height:1.6em;margin:10px 0 0;text-align:center;font-weight:800;color:#62469a}
+.collab-stage{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:start;gap:12px;padding:12px 0 16px}
+.collab-card{--approach:clamp(18px,12vw,92px);--recoil:7px;margin:0;min-width:0;text-align:center}
+.collab-host{--approach:clamp(-92px,-12vw,-18px);--recoil:-7px}
+.collab-card img{display:block;width:clamp(78px,24vw,146px);aspect-ratio:427/620;object-fit:contain;margin:auto;border-radius:8px;border:1px solid #9b95ce;box-shadow:0 5px 25px #070912;background:#1d2440}
+.collab-lunge img{animation:collab-strike .56s ease-in-out both}
+.collab-hit img{animation:collab-hit .48s ease both}
+.collab-defeated img{animation:collab-exit .45s ease-in forwards}
+.collab-card figcaption{display:grid;gap:4px;margin-top:9px;font-size:.86rem}
+.collab-impact{align-self:center;font-size:1.65rem;color:#8e6cbf}
+.collab-stats{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;font-variant-numeric:tabular-nums}
+.collab-stats [data-change=up]{color:#156845}
+.collab-stats [data-change=down]{color:#a51d44}
+.collab-stats [data-change] b,.collab-delta:not(:empty){display:inline-block;animation:collab-value .42s ease both}
+.collab-delta{margin-inline-start:6px;font-style:normal;font-size:.75rem;font-weight:800}
+.collab-delta:not(:empty){padding:0 5px;border-radius:4px;background:#ede6fa}
+.collab-retired{color:#a51d44}
+.collab-effect-card{position:absolute;z-index:2;inset:0;margin:auto;width:clamp(58px,16vw,94px);height:auto;border-radius:6px;box-shadow:0 0 25px #865bd9a0;animation:collab-value .45s ease both;pointer-events:none}
 .collab-followup{border-top:1px solid var(--line);padding-top:10px}
 .collab-followup p{margin:3px 0 8px;color:var(--muted);font-size:.9rem}
 .collab-followup button{margin:3px}
-@keyframes collab-strike{0%,100%{translate:0}45%{translate:var(--approach);filter:brightness(1.35)}}
-@keyframes collab-hit{0%,100%{translate:0}48%{translate:6px;filter:brightness(1.6)}65%{translate:-4px}}
-@keyframes collab-flash{0%,35%,100%{opacity:.25}50%{opacity:1;scale:1.4}}
+@keyframes collab-strike{0%,100%{translate:0}46%{translate:var(--approach);filter:brightness(1.24)}}
+@keyframes collab-hit{0%,100%{translate:0}28%{translate:var(--recoil);filter:brightness(1.6) saturate(1.45)}65%{translate:calc(-1 * var(--recoil))}}
+@keyframes collab-value{0%{scale:.8;opacity:.55}55%{scale:1.22;opacity:1}100%{scale:1;opacity:1}}
 @keyframes collab-exit{100%{opacity:.16;scale:.88;filter:grayscale(1);clip-path:polygon(0 0,48% 0,54% 37%,47% 48%,56% 65%,49% 100%,0 100%,0 0,55% 0,100% 0,100% 100%,56% 100%,62% 65%,53% 48%,60% 36%,55% 0)}}
-@media(prefers-reduced-motion:reduce){.collab-card img,.collab-impact{animation:none}.collab-defeated img{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.collab-card img,.collab-stats [data-change] b,.collab-delta:not(:empty),.collab-effect-card{animation:none}.collab-defeated img{opacity:.35}}
 
 .card.card-moving{z-index:6;pointer-events:none}
 
@@ -225,3 +233,7 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
 @keyframes intro-signal{from{transform:scaleY(.2)}to{transform:scaleY(.95)}}
 @keyframes intro-progress{from{scale:0 1}to{scale:1 1}}
 @media(prefers-reduced-motion:reduce){.intro-signal i,.intro-progress::after{animation:none}}
+.collab-lunge {position:relative;z-index:1}
+.collab-stage:has(.collab-hit) .collab-impact{animation:collab-value .45s ease both}
+.collab-effect-card[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){.collab-stage:has(.collab-hit) .collab-impact{animation:none}}

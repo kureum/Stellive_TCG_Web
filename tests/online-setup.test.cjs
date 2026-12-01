@@ -237,6 +237,7 @@ test("movement and collab stay authoritative across follow-up, replay, reconnect
   assert.equal(state.lastCollab.cards[1].instanceId, defender);
   assert.equal(state.lastCollab.counter, true);
   assert.deepEqual(state.lastCollab.after, [1, 1]);
+  assert.deepEqual(state.lastCollab.timeline.map(({ kind, index }) => [kind, index]), [["hit", 1], ["hit", 0]]);
   const waiting = await get(a);
   assert.deepEqual(waiting.lastCollab, state.lastCollab);
   assert.equal(waiting.selectionPlayerId, b.state.selfId);
@@ -760,6 +761,10 @@ test("Stel server suppresses pre-collab play and Our Tales settles before action
       assert.equal(match.chooseContentCard("enemy", 0), false);
       assert.equal(match.chooseContentCard("player", 0), true);
       assert.equal(match.afterCollab.tension[0], 6);
+      assert.deepEqual(match.afterCollab.timeline.map(({ kind, timing }) => [kind, timing ?? null]), [
+        ["effect", "pre"], ["hit", null], ["retire", null], ["effect", "post"], ["retire", null],
+      ]);
+      assert.deepEqual(match.afterCollab.timeline[0].stats, { hp: 6, tension: 6 });
       assert.equal(player.viewers, 6000);
       assert.equal(attacker.guest, null);
       assert.equal(defender.guest, null);

@@ -325,15 +325,15 @@ class BroadcastMatch {
     return this.beginCollab(side, from, to);
   }
 
-  beginCollab(side, from, to, forced = false) {
+  beginCollab(side, from, to, forced = false, opening) {
     if (!this.canParticipateInCollab(from, to)) return null;
     this.usedAction = true;
-    const pre = { kind: "preCollab", actor: side, from, to, forced, spends: [],
+    const pre = { kind: "preCollab", actor: side, from, to, forced, spends: [], opening,
       sides: [from.guest.side, to.guest.side] };
     const disabled = [from, to].some((slot) => this.effect(slot.broadcast,
       "broadcast.always.noFaceDownSummonAndDisablePreCollabEffects").disablePreCollabEffects);
     if (!disabled && !to.guest.faceDown && from.guest.side !== to.guest.side) return this.advancePreCollab(pre);
-    return this.resolveCollab(side, from, to, forced);
+    return this.resolveCollab(side, from, to, forced, [], opening);
   }
 
   advancePreCollab(choice) {
@@ -343,30 +343,42 @@ class BroadcastMatch {
       if (this.contentCandidates(choice.side).length) return null;
     }
     this.contentChoice = null;
-    return this.resolveCollab(choice.actor, choice.from, choice.to, choice.forced, choice.spends);
+    return this.resolveCollab(choice.actor, choice.from, choice.to, choice.forced, choice.spends, choice.opening);
   }
 
-  resolveCollab(side, from, to, forced = false, spends = []) {
+  collabStats(slot, location = slot) {
+    return { hp: this.hp(slot), tension: this.tension(slot, location) };
+  }
+
+  resolveCollab(side, from, to, forced = false, spends = [], opening) {
     const guest = from.guest;
     const host = to.guest;
-    for (const { participant, bonus } of spends) {
-      const slot = participant === guest ? from : to;
+    const initial = opening?.initial ?? [this.collabStats(from, to), this.collabStats(to)];
+    const timeline = opening ? [opening.event] : [];
+    for (const { participant, bonus, cardId } of spends) {
+      const index = participant === guest ? 0 : 1;
+      const slot = index === 0 ? from : to;
       const hp = this.hp(slot);
       participant.hpMaxDelta = (participant.hpMaxDelta ?? 0) + bonus;
       participant.tensionDelta = (participant.tensionDelta ?? 0) + bonus;
       this.setHp(slot, hp + bonus);
+      timeline.push({ kind: "effect", timing: "pre", cardId: cardId ?? "CNTS-STR014", index, stats: this.collabStats(slot, to) });
     }
     const hidden = host.faceDown;
     host.faceDown = false;
     const result = { side, participants: [guest, host], cards: [guest.card, host.card],
       before: [this.hp(from), this.hp(to)], tension: [this.tension(from, to), this.tension(to)],
-      counter: false, defeated: [false, false] };
+      counter: false, defeated: [false, false], initial, timeline };
     this.setHp(to, this.hp(to) - result.tension[0] * (hidden ? 2 : 1));
     result.defeated[1] = this.hp(to) <= 0 && !this.broadcastLocked(to) && !this.canStayAtZero(to);
+    timeline.push({ kind: "hit", index: 1, stats: { hp: this.hp(to) } });
+    if (result.defeated[1]) timeline.push({ kind: "retire", index: 1 });
     result.counter = !hidden && !result.defeated[1];
     if (result.counter) {
       this.setHp(from, this.hp(from) - result.tension[1]);
       result.defeated[0] = this.hp(from) <= 0 && !this.canStayAtZero(from);
+      timeline.push({ kind: "hit", index: 0, stats: { hp: this.hp(from) } });
+      if (result.defeated[0]) timeline.push({ kind: "retire", index: 0 });
     }
     result.after = [this.hp(from), this.hp(to)];
     if (result.defeated[1]) this.retire(to);
@@ -378,6 +390,7 @@ class BroadcastMatch {
         if (!to.guest) {
           result.defeated[0] = true;
           result.after[0] = 0;
+          timeline.push({ kind: "retire", index: 0, stats: { hp: 0 } });
         }
       }
     }
@@ -389,6 +402,9 @@ class BroadcastMatch {
         const previous = survivor.card.tension + (survivor.tensionDelta ?? 0);
         const next = Math.max(0, previous - amount);
         survivor.tensionDelta = next - survivor.card.tension;
+        const slot = this.allSlots().find((position) => position.guest === survivor);
+        if (slot) timeline.push({ kind: "effect", timing: "rest", cardId: defeated.card.id,
+          index: survivor === guest ? 0 : 1, stats: { tension: this.tension(slot) } });
         this.log.unshift(`‘${defeated.card.name}’ 휴식 효과 · ‘${survivor.card.name}’ 합방 텐션 ${previous - next} 감소.`);
       }
     }
@@ -399,7 +415,10 @@ class BroadcastMatch {
       this.setHp(slot, 0);
       this.retireAtZero(slot);
       result.defeated[participant === guest ? 0 : 1] = !slot.guest;
-      result.after[participant === guest ? 0 : 1] = 0;
+      const index = participant === guest ? 0 : 1;
+      result.after[index] = 0;
+      timeline.push({ kind: "effect", timing: "post", cardId: "CNTS-STR014", index, stats: { hp: 0 } });
+      if (!slot.guest) timeline.push({ kind: "retire", index });
     }
     result.slots = [from, to];
     this.usedAction = true;
@@ -441,16 +460,22 @@ class BroadcastMatch {
     player.rest.push(...player.hand.splice(index, 1));
     if (use.rebattle) {
       const [own, rival] = use.rebattle;
+      const initial = [this.collabStats(own, rival), this.collabStats(rival)];
       const hp = this.hp(own);
       own.guest.hpMaxDelta = (own.guest.hpMaxDelta ?? 0) + use.hp;
       this.setHp(own, hp + use.hp);
       own.guest.tensionDelta = (own.guest.tensionDelta ?? 0) + use.tension;
       this.afterCollab = null;
-      this.beginCollab(this.actor, own, rival, true);
+      this.beginCollab(this.actor, own, rival, true, { initial,
+        event: { kind: "effect", timing: "post", cardId: use.card.id, index: 0, stats: this.collabStats(own, rival) } });
     } else if (use.heal) {
       this.heal(use.slot, this.effect(use.card, "content.postCollabHealOwnParticipant").amount);
+      this.afterCollab.timeline.push({ kind: "effect", timing: "post", cardId: use.card.id,
+        index: this.afterCollab.participants.indexOf(use.slot.guest), stats: { hp: this.hp(use.slot) } });
     } else {
       use.slot.guest.attackForbiddenUntil = this.turn + 1;
+      this.afterCollab.timeline.push({ kind: "effect", timing: "post", cardId: use.card.id,
+        index: this.afterCollab.participants.indexOf(use.slot.guest) });
     }
     this.log.unshift(`‘${use.card.name}’ 합방 후 발동.`);
     return true;
@@ -705,7 +730,7 @@ class BroadcastMatch {
       const player = this.players[side];
       const card = this.contentCandidates(side)[index];
       const participant = [choice.from.guest, choice.to.guest].find((guest) => guest.side === side);
-      choice.spends.push({ participant, bonus: Math.floor(player.viewers / 1000) });
+      choice.spends.push({ participant, cardId: card.id, bonus: Math.floor(player.viewers / 1000) });
       player.viewers = 0;
       player.rest.push(...player.hand.splice(player.hand.indexOf(card), 1));
       this.log.unshift(`‘${card.name}’ 합방 전 발동.`);

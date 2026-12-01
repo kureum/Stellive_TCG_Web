@@ -263,7 +263,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
     room.lastCollab = {
       version: room.version + 1, sourceSlotId, slotId, cards: result.cards.map(cardView),
       before: result.before, tension: result.tension, after: result.after,
-      defeated: result.defeated, counter: result.counter,
+      defeated: result.defeated, counter: result.counter, initial: result.initial, timeline: result.timeline,
     };
     room.followup = result.participants.filter((_, index) => !result.defeated[index]).map((guest) => guest.side);
     advanceCollab(room);

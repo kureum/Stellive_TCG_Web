@@ -13,6 +13,9 @@ const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((c
 test("the tutorial's fixed decks and rival actions support the full lesson", () => {
   const play = () => {
     const match = tutorial.matchFor(cards, BroadcastMatch);
+    assert.equal(match.players.player.broadcasts.length, 9);
+    assert.equal(match.players.player.main.length + match.players.player.hand.length, 40);
+    assert.equal(new Set(match.players.player.main.slice(0, 4).map(({ id }) => id)).size, 4);
     const left = match.slot("player", 1, 2);
     const center = match.slot("player", 2, 2);
     const enemy = match.slot("enemy", 2, 2);
@@ -53,15 +56,18 @@ test("the tutorial's fixed decks and rival actions support the full lesson", () 
 
     const firstCollab = match.collab("player", "player", center, "enemy", enemy);
     assert.ok(firstCollab.counter);
+    assert.deepEqual(firstCollab.timeline.map(({ kind, index }) => [kind, index]), [["hit", 1], ["hit", 0]]);
     const damagedHp = match.hp(center);
     assert.ok(match.useCollabContent("player", hand("CNTS-STR008")));
     assert.equal(match.hp(center), damagedHp + 3);
+    assert.deepEqual(firstCollab.timeline.at(-1), { kind: "effect", timing: "post", cardId: "CNTS-STR008", index: 0, stats: { hp: damagedHp + 3 } });
     match.closeCollab();
     useAction();
     pass();
 
     const finalCollab = match.collab("player", "player", center, "enemy", enemy);
     assert.ok(finalCollab.defeated[1]);
+    assert.deepEqual(finalCollab.timeline.map(({ kind, index }) => [kind, index]), [["hit", 1], ["retire", 1]]);
     assert.ok(match.players.enemy.rest.some(({ id }) => id === "CHTR-PST007"));
     match.closeCollab();
     useAction();
