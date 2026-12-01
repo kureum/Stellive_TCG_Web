@@ -94,10 +94,15 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
     const own = match?.players[seat.side];
     const playable = active(room) && room.disconnected.length === 0;
     const slots = playable && match.actionReady(seat.side) ? board(room) : [];
+    const movementSlots = playable && match.extraMove && match.actor === seat.side ? board(room) : slots;
     const choice = active(room) ? match.contentChoice : null;
     let ownChoice = null;
     if (playable && choice?.side === seat.side) {
       ownChoice = { kind: choice.kind, remaining: choice.remaining, cards: match.contentCandidates(seat.side).map(cardView) };
+      ownChoice.slots = match.choiceSlots(seat.side).map((slot) => {
+        const { id, side } = board(room).find((position) => position.slot === slot);
+        return { id, x: slot.x, y: slot.y, own: side === seat.side };
+      });
       if (choice.kind === "peek") {
         ownChoice.revealed = choice.revealed.map(cardView);
         ownChoice.cost = choice.cost;
@@ -147,7 +152,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
         contentChoice: ownChoice,
         contentActions: slots.length ? own.hand.flatMap((card, index) => {
           if (card.kind !== "Content") return [];
-          const targeted = card.contentType === "Lasting" || ["content.forceOpponentFlipOrSack", "content.silenceCharacterCollabThisTurn"].includes(card.effects?.[0]?.ref);
+          const targeted = card.contentType === "Lasting" || ["content.forceOpponentFlipOrSack", "content.silenceCharacterCollabThisTurn", "content.moveOwnCharToEmptyOrBattleIfTagged"].includes(card.effects?.[0]?.ref);
           const targets = targeted ? slots : [null];
           return targets.flatMap((target) => match.contentError(seat.side, index, target?.slot)
             ? [] : [{ cardInstanceId: card.instanceId, slotId: target?.id ?? null }]);
@@ -155,10 +160,10 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
         characterEffects: slots.filter(({ slot }) => match.canUseCharacterEffect(seat.side, slot)).map(({ id }) => id),
         characterTargets: slots.flatMap(({ id, slot }) => match.characterPublicTargets(seat.side, slot)
           .map((target) => ({ sourceSlotId: id, slotId: slots.find((entry) => entry.slot === target).id }))),
-        effectActions: slots.flatMap((target) => match.effectError(seat.side, null, target.slot)
-          ? [] : [{ sourceSlotId: null, slotId: target.id }]),
+        effectActions: (slots.length && !match.effectError(seat.side, null, null) ? [{ sourceSlotId: null, slotId: null }] : []).concat(slots.flatMap((target) => match.effectError(seat.side, null, target.slot)
+          ? [] : [{ sourceSlotId: null, slotId: target.id }])),
         hand: own?.hand.map(cardView) ?? [],
-        movement: slots.filter(({ slot }) => slot.guest?.side === seat.side).flatMap((from) => slots.flatMap((to) => {
+        movement: movementSlots.filter(({ slot }) => slot.guest?.side === seat.side).flatMap((from) => movementSlots.flatMap((to) => {
           if (match.canMove(seat.side, from.side, from.slot, to.side, to.slot)) {
             return { sourceSlotId: from.id, slotId: to.id, type: "move" };
           }
@@ -173,7 +178,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
           slotId: id, card: cardView(slot.guest.card),
         })) : [],
         extraMoveSlotId: playable && match.actor === seat.side
-          ? slots.find(({ slot }) => slot === match.extraMove)?.id ?? null : null,
+          ? movementSlots.find(({ slot }) => slot === match.extraMove)?.id ?? null : null,
         finishAction: playable && match.phase === "main" && match.actor === seat.side && !match.afterCollab && !match.contentChoice
           ? (match.usedAction ? "end" : "pass") : null,
         appearances: playable ? own.hand.flatMap((card, index) => own.slots.flatMap((slot) =>
@@ -219,17 +224,17 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
     const usesCard = ["installBroadcast", "appearFaceUp", "appearFaceDown", "useCollabContent", "useContent", "chooseContentCard"].includes(type);
     const movement = type === "move" || type === "collab";
     const usesSource = movement || type === "useCharacterEffect";
-    const usesSlot = ["installBroadcast", "appearFaceUp", "appearFaceDown", "flipAppearance", "useEffect"].includes(type) || movement;
+    const usesSlot = ["installBroadcast", "appearFaceUp", "appearFaceDown", "flipAppearance"].includes(type) || movement || type === "chooseEffectSlot";
     const surrender = type === "surrender";
     const followup = type === "useCollabContent" || type === "skipCollabContent";
     const reaction = type === "acceptReaction" || type === "declineReaction";
-    const contentSelection = type === "chooseContentCard" || type === "finishContentChoice" || reaction;
+    const contentSelection = type === "chooseContentCard" || type === "finishContentChoice" || type === "chooseEffectSlot" || reaction;
     const optionalID = (value) => value === undefined || typeof value === "string";
     if (typeof requestId !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(requestId) ||
         !Number.isSafeInteger(version) || version < 0 ||
-        (!usesSlot && !usesSource && !followup && !contentSelection && !surrender && type !== "finishAction" && type !== "useContent") ||
+        (!usesSlot && !usesSource && !followup && !contentSelection && !surrender && type !== "finishAction" && type !== "useContent" && type !== "useEffect") ||
         (usesCard ? typeof cardInstanceId !== "string" : cardInstanceId !== undefined) ||
-        (usesSlot ? typeof targetId !== "string" : !optionalID(targetId) || (targetId !== undefined && type !== "useContent" && type !== "acceptReaction" && type !== "useCharacterEffect")) ||
+        (usesSlot ? typeof targetId !== "string" : !optionalID(targetId) || (targetId !== undefined && type !== "useContent" && type !== "acceptReaction" && type !== "useCharacterEffect" && type !== "useEffect")) ||
         (usesSource ? typeof sourceSlotId !== "string" : sourceSlotId !== undefined)) {
       fail(400, "invalid_command");
     }
@@ -272,6 +277,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
     if (match.phase !== phase || !authorized) {
       fail(409, "action_not_allowed");
     }
+    const previousCollab = match.afterCollab;
     const previousReaction = match.lastReaction;
     const previousReveal = match.publicReveal;
     const own = match.players[seat.side];
@@ -286,8 +292,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
         room.lastMove = { version: room.version + 1, sourceSlotId, slotId: targetId };
       } else {
         const result = match.collab(seat.side, from.side, from.slot, to.side, to.slot);
-        if (!result) fail(422, "illegal_collab");
-        publishCollab(room, result, sourceSlotId, targetId);
+        if (!result && match.contentChoice?.kind !== "preCollab") fail(422, "illegal_collab");
       }
     } else if (followup) {
       if (type === "useCollabContent") {
@@ -296,16 +301,23 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
       } else {
         room.followup.shift();
       }
-      advanceCollab(room);
+      if (match.afterCollab === previousCollab) advanceCollab(room);
+      else room.followup = [];
     } else if (type === "useContent") {
       const index = own.hand.findIndex((card) => card.instanceId === cardInstanceId);
       const card = own.hand[index];
       const ref = card?.effects?.[0]?.ref;
-      const anyPlatform = ["content.forceOpponentFlipOrSack", "content.lockBroadcastIdNoMoveNoKOUntilNextEnd", "content.silenceCharacterCollabThisTurn"].includes(ref);
+      const anyPlatform = ["content.forceOpponentFlipOrSack", "content.lockBroadcastIdNoMoveNoKOUntilNextEnd", "content.silenceCharacterCollabThisTurn", "content.moveOwnCharToEmptyOrBattleIfTagged"].includes(ref);
       const target = anyPlatform ? board(room).find(({ id }) => id === targetId)?.slot : slot;
       const needsSlot = anyPlatform || card?.contentType === "Lasting";
       if (needsSlot ? !target : targetId !== undefined) fail(422, "illegal_content_target");
       if (!match.useContent(seat.side, index, target)) fail(422, "illegal_content");
+    } else if (type === "chooseEffectSlot") {
+      const positions = board(room);
+      const selected = positions.find(({ id }) => id === targetId);
+      const source = match.contentChoice.source;
+      if (!selected || !match.chooseEffectSlot(seat.side, selected.slot)) fail(422, "illegal_effect_target");
+      if (!match.afterCollab && !match.contentChoice && source) room.lastMove = { version: room.version + 1, sourceSlotId: positions.find(({ slot }) => slot === source).id, slotId: targetId };
     } else if (type === "chooseContentCard") {
       const index = match.contentCandidates(seat.side).findIndex((card) => card.instanceId === cardInstanceId);
       if (!match.chooseContentCard(seat.side, index)) fail(422, "illegal_content_choice");
@@ -328,10 +340,10 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
       const selected = target ?? (targetId === undefined && candidates.length === 1 ? candidates[0] : null);
       if (!source || (forced || requiresTarget ? !selected : targetId !== undefined) ||
           !match.useEffect(seat.side, source, selected)) fail(422, "illegal_effect");
-      if (forced) publishCollab(room, match.afterCollab, positions.find(({ slot }) => slot === selected).id, sourceSlotId);
+
     } else if (type === "useEffect") {
       const target = board(room).find(({ id }) => id === targetId)?.slot;
-      if (!target || !match.useEffect(seat.side, null, target)) fail(422, "illegal_effect");
+      if ((targetId !== undefined && !target) || !match.useEffect(seat.side, null, target)) fail(422, "illegal_effect");
     } else if (type === "installBroadcast") {
       const index = own.broadcasts.findIndex((card) => card.instanceId === cardInstanceId);
       if (!slot || index < 0 || !match.install(seat.side, slot, index)) fail(422, "illegal_installation");
@@ -344,6 +356,11 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
       if (!slot || index < 0 || !match.appear(seat.side, index, slot, type === "appearFaceDown")) {
         fail(422, "illegal_appearance");
       }
+    }
+    if (match.afterCollab && match.afterCollab !== previousCollab) {
+      const positions = board(room);
+      const [from, to] = match.afterCollab.slots.map((slot) => positions.find((position) => position.slot === slot).id);
+      publishCollab(room, match.afterCollab, from, to);
     }
     if (match.publicReveal !== previousReveal) {
       room.publicReveal = { version: room.version + 1, cards: match.publicReveal.cards.map(({ id }) => id),

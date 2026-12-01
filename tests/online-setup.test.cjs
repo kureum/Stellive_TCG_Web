@@ -481,7 +481,7 @@ test("forced flip keeps the hidden identity private until the defender resolves 
     assert.equal(replay.appliedVersion, result.appliedVersion);
     const rival = state.participants.find(({ id }) => id === b.state.selfId);
     const slot = rival.slots.find(({ id }) => id === slotId);
-    assert.equal(state.contentSelectionPlayerId, null);
+    assert.equal(state.contentSelectionPlayerId, response === "acceptReaction" ? null : b.state.selfId);
     if (response === "acceptReaction") {
       assert.equal(slot.character.instanceId, hidden.instanceId);
       assert.equal(rival.viewers, before - 10000);
@@ -494,6 +494,12 @@ test("forced flip keeps the hidden identity private until the defender resolves 
     const observed = await get(a);
     assert.deepEqual(observed.lastReaction, state.lastReaction);
     assert.deepEqual(observed.participants, state.participants);
+    if (response !== "acceptReaction") {
+      assert.equal(observed.private.contentChoice, null);
+      assert.equal(state.private.contentChoice.kind, "search");
+      await act(a, "chooseContentCard", { cardInstanceId: state.private.contentChoice.cards[0].instanceId }, 409);
+      await act(b, "chooseContentCard", { cardInstanceId: state.private.contentChoice.cards[0].instanceId });
+    }
     assert.equal(state.actorId, b.state.selfId);
     while (state.turn < 6 && response === "acceptReaction") await finish();
   }
@@ -724,4 +730,64 @@ test("Explorer Tabi chooses a second adjacent action before handing off the turn
   assert.equal(match.extraMove, null);
   assert.equal(match.completeAction(), true);
   assert.equal(match.actor, "enemy");
+});
+
+test("Stel server suppresses pre-collab play and Our Tales settles before action handoff", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const rin = rules.inspect(deck("IDOL-STL10"), cards).groups;
+  for (const blocked of [false, true]) {
+    const match = new BroadcastMatch(rin, rin, () => 0);
+    match.phase = "main";
+    const attacker = match.slot("player", 2, 2);
+    const defender = match.slot("enemy", 2, 2);
+    for (const [slot, side] of [[attacker, "player"], [defender, "enemy"]]) {
+      slot.guest = { card: cards.get("CHTR-PST005"), side, appeared: 0 };
+      slot.broadcast = cards.get(blocked && slot === defender ? "BRST-STL003" : "BRST-STL001");
+    }
+    const player = match.players.player;
+    player.viewers = 4000;
+    player.hand = [cards.get("CNTS-STR014")];
+    player.rest = Array(5).fill(cards.get("CHTR-STR001"));
+    const result = match.collab("player", "player", attacker, "enemy", defender);
+    if (blocked) {
+      assert.ok(result);
+      assert.equal(match.contentChoice, null);
+      assert.equal(player.hand.length, 1);
+    } else {
+      assert.equal(result, null);
+      assert.equal(match.completeAction(), false);
+      assert.equal(match.chooseContentCard("enemy", 0), false);
+      assert.equal(match.chooseContentCard("player", 0), true);
+      assert.equal(match.afterCollab.tension[0], 6);
+      assert.equal(player.viewers, 6000);
+      assert.equal(attacker.guest, null);
+      assert.equal(defender.guest, null);
+      assert.equal(player.rest.length, 7);
+      match.closeCollab();
+      assert.equal(match.completeAction(), true);
+    }
+  }
+});
+
+test("Maid Rin pays per card and controls the private bottom-deck order", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const rin = rules.inspect(deck("IDOL-STL10"), cards).groups;
+  const match = new BroadcastMatch(rin, rin, () => 0);
+  const player = match.players.player;
+  const [first, second, third] = [1, 2, 3].map((instanceId) => ({ ...cards.get("CNTS-STR012"), instanceId, hashtags: ["#린", "#말버릇"] }));
+  const other = cards.get("CHTR-STR001");
+  player.main = [first, other, second, third];
+  player.hand = [];
+  player.viewers = 2000;
+  match.startPeek("player", { reveal: 3, extraCostPer: 1000, allTags: ["#린", "#말버릇"] }, "Content");
+  assert.deepEqual(match.contentCandidates("enemy"), []);
+  assert.equal(match.chooseContentCard("player", 0), true);
+  assert.equal(match.finishContentChoice("player"), true);
+  assert.equal(match.chooseContentCard("player", 1), true);
+  assert.equal(match.chooseContentCard("player", 0), true);
+  assert.deepEqual(player.main, [third, second, other]);
+  assert.deepEqual(player.hand, [first]);
+  assert.equal(player.viewers, 1000);
 });

@@ -58,8 +58,9 @@ function projectOnlineBattle(state, cards) {
     characterPublicTargets: (side, source) => side === "player" ? available.characterTargets
       .filter((option) => option.sourceSlotId === source.id).map((option) => positions.get(option.slotId).slot) : [],
     effectError: (side, source, slot) => side === "player" && (source ? available.characterTargets : available.effectActions).some((option) =>
-      option.sourceSlotId === (source?.id ?? null) && option.slotId === slot?.id) ? "" : denied,
+      option.sourceSlotId === (source?.id ?? null) && option.slotId === (slot?.id ?? null)) ? "" : denied,
     contentChoice: available.contentChoice,
+    choiceSlots: () => available.contentChoice?.slots ?? [],
     contentCandidates: (side) => side === "player" ? (available.contentChoice?.cards.map(resolveCard) ?? []) : [],
     appearError: (side, index, slot, faceDown = false) => side === "player" && available.appearances.some((choice) =>
       choice.cardInstanceId === available.hand[index]?.instanceId && choice.slotId === slot?.id && choice.faceDown === faceDown)

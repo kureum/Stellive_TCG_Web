@@ -6,14 +6,14 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 
 ## 남은 카드
 
-현재 웹 카드 43장 중 **12장**에 미구현 또는 부분 구현 효과가 있다. 이 중 3장은 임시 판정으로 구현했으며, 덱 확인 카드 2장과 방송 잠금 카드 1장의 문구·Unity 차이 판정이 남았다. **20장**은 구현 경로가 있으며 카드별 검수 또는 Unity 판정 대조가 남았다. 나머지는 관련 경로를 검증한 10장과 효과가 없는 저스트 채팅 1장이다. 여러 효과를 가진 카드는 한 번만 집계했다.
+이전 12장 중 11장의 처리 경로를 추가하거나 확장했다. 채팅 밴은 대상·턴 상태를 적용하며 현재 카드풀에는 제한 범위에 해당하는 필드 캐릭터 합방 전후 효과가 없다. 룰 차이와 카드별 검수는 아래 표와 결정 기록에 남겼다.
 
 
 | effectRef | 타이밍 | 카드 ID | Unity 분류 / 우선순위 | 웹 상태 |
 | --- | --- | --- | --- | --- |
 | `broadcast.always.disableIdolActiveAndLockMoveOnEnter` | Always | BRST-STL005 | PersistentStatus / D | INTEGRATED (로컬) |
 | `broadcast.always.gainViewersWhenOccupantLeaves` | Always | BRST-STL008 | ManualTriggerCandidate / F | INTEGRATED (로컬) |
-| `broadcast.always.noFaceDownSummonAndDisablePreCollabEffects` | Always | BRST-STL003 | PersistentStatus / D | 뒷면 출연 제한만 연결. 합방 전 효과 억제 미이식. |
+| `broadcast.always.noFaceDownSummonAndDisablePreCollabEffects` | Always | BRST-STL003 | PersistentStatus / D | 합방 참가 슬롯 양쪽에서 합방 전 콘텐츠 차단. 엔진 회귀 검증. |
 | `broadcast.always.prepViewersAndHealBonus` | Always | BRST-STL010 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `broadcast.always.prepViewersAndOccupantHpDelta` | Always | BRST-STL004 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `broadcast.always.taggedOccupantPrepViewersBonus` | Always | BRST-STL007 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
@@ -22,11 +22,11 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `character.active.discardOneThenFetchContentByTagFromDeck` | CharacterActive | CHTR-STR008 | PrivateSelection / C | 구현 연결 · 버릴 카드 선택 후 비공개 덱 탐색. 개별 검수 대기. |
 | `character.active.forceBattleTargetAnywhere` | CharacterActive | CHTR-STR009 | PublicSelectionAutoSingle / B | 구현 연결 · 상대 앞면 대상 선택 또는 단일 후보 자동 확정. 대상이 공격자로 합방. 상세 검수 대기. |
 | `character.active.modifyTaggedOnBoard` | CharacterActive | CHTR-PST007 | PublicSelection / B | 구현 연결 · 공개 대상 1체의 텐션과 최대 체력 변경. 현재 체력 유지. 개별 검수 대기. |
-| `character.active.peekTopAndTakeTaggedContents` | CharacterActive | CHTR-STR005 | PrivateSelection / C | 부분 구현 · 본인에게만 확인 카드 표시. Unity 기준 1장 선택 후 나머지 순서 유지. 문구 차이 확인 필요. |
+| `character.active.peekTopAndTakeTaggedContents` | CharacterActive | CHTR-STR005 | PrivateSelection / C | 구현 연결 · 비공개 확인, 장당 비용 및 선택 순서 적용. Unity와 차이 기록. |
 | `character.fetchCardsToHandByTags` | OnAppear | CHTR-STR002 | PrivateSelection / C | 구현 연결 · 출연 후 비공개 덱 탐색. 개별 검수 대기. |
-| `character.fetchCardsToHandByTags` | Rest | CHTR-STR010 | PrivateSelection / C | NOT_STARTED |
+| `character.fetchCardsToHandByTags` | Rest | CHTR-STR010 | PrivateSelection / C | 온라인 HTTP 검증 · 린아가 퇴장 후 비공개 덱 탐색. |
 | `character.onAppear.adjacentOppCollabTensionDeltaThisTurn` | OnAppear | CHTR-STR004 | PersistentStatus / D | 엔진 검증 · 앞면 출연, 양쪽 앞줄 인접, 턴 만료. |
-| `character.onAppear.callFromRestByTagToEmptyPlatforms` | OnAppear | CHTR-STR003 | MultiStepRestZoneSelection / F | NOT_STARTED |
+| `character.onAppear.callFromRestByTagToEmptyPlatforms` | OnAppear | CHTR-STR003 | MultiStepRestZoneSelection / F | 구현 연결 · 휴식 존 카드와 방송을 차례로 선택. 최대 3장. |
 | `character.passive.adjacentCollabTensionDeltaForTag` | Passive | CHTR-PST001 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `character.passive.doubleStepMoveNoJump` | Passive | CHTR-STR001 | PersistentStatus / D | 구현 연결 · 첫 이동 후 인접 이동, 합방 또는 종료. 첫 도착 방송의 이동 잠금 적용. 개별 검수 대기. |
 | `character.passive.reduceOwnerPrepViewers` | Passive | CHTR-STR006 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
@@ -34,24 +34,24 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `character.rest.gainViewers` | Rest | CHTR-PST003 | SimplePublicDelta / A | INTEGRATED (로컬) |
 | `character.rest.loseViewers` | Rest | CHTR-PST004 | SimplePublicDelta / A | INTEGRATED (로컬) |
 | `character.rest.reduceOpponentCollabTensionOnCollab` | Rest | CHTR-PST006 | PersistentStatus / D | 엔진 검증 · 합방으로 휴식 시 생존 상대의 텐션 영구 감소. |
-| `content.collabClicheSpendBuffRefund` | PreCollab | CNTS-STR014 | ManualTriggerCandidate / F | NOT_STARTED |
+| `content.collabClicheSpendBuffRefund` | PreCollab | CNTS-STR014 | ManualTriggerCandidate / F | 구현 연결 · 양측 발동 기회, 시청자 소비 및 생존 보상. 엔진 회귀 검증. |
 | `content.drawThenDiscard` | Content | CNTS-STR012 | PrivateSelection / C | 온라인 검증 · 선택권자 전용 후보, 새로고침 후 선택 재개 |
 | `content.forbidOpponentAttackUntilNextTurn` | PostCollab | CNTS-STR013 | PersistentStatus / D | INTEGRATED (로컬) |
 | `content.forceOpponentFlipOrSack` | Content | CNTS-STR007 | OpponentChoiceSelection / F | 온라인 검증 · 상대 전용 비용·응답, 거절, 재접속, 중복 요청. 발동자 소유 방송의 상대 컨트롤 카드도 엔진 검증. |
 | `content.forceOpponentSummonOrSackFromHand` | Content | CNTS-STR011 | PrivateSelection / C | 온라인 명령 연결 · 무작위 공개, 가능한 출연 거절 차단, 불가능 시 휴식 존 이동 검증. |
 | `content.invertNegativeAmountForTagThisTurn` | Content | CNTS-STR001 | PersistentStatus / D | 엔진 검증 · 이번 턴에 내 #뿡댕이 효과가 발생시키는 음수 수치 반전. |
 | `content.lasting.buffTagTensionAndHp` | Content | CNTS-STR015 | PersistentStatus / D | 온라인 HTTP 검증 · 슬롯 설치 및 #린 체력 보정 |
-| `content.lockBroadcastIdNoMoveNoKOUntilNextEnd` | Content | CNTS-STR003 | PersistentStatus / D | 부분 구현 · 슬롯 잠금 및 합방 KO 방지 연결. 대상 조건과 휴식 존 이동 시점 판정 대기 |
-| `content.moveOwnCharToEmptyOrBattleIfTagged` | Content | CNTS-STR002 | PublicSelection / B | NOT_STARTED |
-| `content.peekTopAndTakeTaggedCharacterOrBottom` | Content | CNTS-STR004 | PrivateSelection / C | 부분 구현 · 양측 확인 및 본인 선택. Unity 기준 1장 선택 후 나머지 순서 유지. 문구 차이 확인 필요. |
+| `content.lockBroadcastIdNoMoveNoKOUntilNextEnd` | Content | CNTS-STR003 | PersistentStatus / D | 구현 연결 · 앞면 #타비 방송에 설치 후 다음 턴 종료에 휴식 존으로 이동. Unity와 차이 기록. |
+| `content.moveOwnCharToEmptyOrBattleIfTagged` | Content | CNTS-STR002 | PublicSelection / B | 구현 연결 · 출발·도착 선택. 비 #타비 이동 허용 판정 확인 대기. |
+| `content.peekTopAndTakeTaggedCharacterOrBottom` | Content | CNTS-STR004 | PrivateSelection / C | 구현 연결 · 공개 확인, 1장 선택, 대상이 없을 때 하단 순서 지정. |
 | `content.postCollabHealOwnParticipant` | PostCollab | CNTS-STR008 | ManualTriggerCandidate / F | INTEGRATED (로컬) |
-| `content.postCollabTabiBoostAndRebattle` | PostCollab | CNTS-STR005 | ManualTriggerCandidate / F | NOT_STARTED |
+| `content.postCollabTabiBoostAndRebattle` | PostCollab | CNTS-STR005 | ManualTriggerCandidate / F | 구현 연결 · 생존한 대상과 재합방, 양측 후속 선택 재개. |
 | `content.redrawIfBehindAndUniverseOnly` | Content | CNTS-STR006 | PrivateSelection / C | 온라인 명령 연결 · Unity 조건 대조 대기 |
 | `content.removeAllLastingContentsOnBoard` | Content | CNTS-STR010 | SimplePublicDelta / A | 온라인 명령 연결 · 개별 검증 대기 |
 | `content.returnUpToNFromRestToDeck` | Content | CNTS-STR016 | DeckOrderAuthoritySelection / C | 온라인 HTTP 검증 · 휴식 존 선택 및 조기 완료 |
 | `content.silenceCharacterCollabThisTurn` | Content | CNTS-STR009 | PersistentStatusSelection / D | 부분 구현 · 앞면 대상 지정, 카드 이동 시 상태 유지, 턴 만료. 합방 전후 캐릭터 효과 차단 연결 대기. |
-| `idol.active.callFromRestByTagThenDonateViewers` | IdolActive | IDOL-STL09 | MultiStepRestZoneSelection / F | NOT_STARTED |
-| `idol.active.fetchTabiOrRestBoongAndFetchBoth` | IdolActive | IDOL-STL04 | PrivateSelection / C | NOT_STARTED |
+| `idol.active.callFromRestByTagThenDonateViewers` | IdolActive | IDOL-STL09 | MultiStepRestZoneSelection / F | 구현 연결 · 휴식 존 출연과 출연 비용 절반 이전. 현재 카드풀에 대상 없음. |
+| `idol.active.fetchTabiOrRestBoongAndFetchBoth` | IdolActive | IDOL-STL04 | PrivateSelection / C | 구현 연결 · 기본 탐색 또는 #뿡댕이 퇴장 후 비공개로 두 장 탐색. |
 | `idol.active.fullHealOneControlled` | IdolActive | IDOL-STL10 | PublicSelection / B | 온라인 HTTP 검증 · 서버 대상 검증 및 비용 차감. 기존 웹 대상 선택 유지. Unity는 단일 후보를 자동 확정. |
 | `idol.passive.allowActionOnAppearByTag` | Passive | IDOL-STL04 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 | `idol.passive.collabNoKOByTag` | Passive | IDOL-STL09 | IncludedInHostCalculation / E | INTEGRATED (로컬) |

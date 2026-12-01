@@ -93,7 +93,7 @@ class BroadcastMatch {
       return "";
     }
     if (card.effects?.some((effect) => effect.timing === "OnAppear" &&
-        !["character.onAppear.adjacentOppCollabTensionDeltaThisTurn", "character.fetchCardsToHandByTags"].includes(effect.ref))) return "이 카드의 출연 효과는 웹 이식 중입니다.";
+        !["character.onAppear.adjacentOppCollabTensionDeltaThisTurn", "character.fetchCardsToHandByTags", "character.onAppear.callFromRestByTagToEmptyPlatforms"].includes(effect.ref))) return "이 카드의 출연 효과는 웹 이식 중입니다.";
     if (player.viewers < card.appearCost) return "출연에 필요한 시청자가 부족합니다.";
     return "";
   }
@@ -165,16 +165,7 @@ class BroadcastMatch {
     const secondStep = this.extraMove === from;
     this.extraMove = null;
     const guest = from.guest;
-    const hp = this.rawHp(from);
-    from.guest = null;
-    to.guest = guest;
-    guest.hp = Math.min(hp, this.rawMaxHp(to));
-    guest.moved = this.turn;
-    if (this.effect(to.broadcast, "broadcast.always.disableIdolActiveAndLockMoveOnEnter").lockMoveOnEnterUntilNextTurn) {
-      guest.lockedUntil = this.turn + 1;
-    }
-    const bonus = this.effect(from.broadcast, "broadcast.always.gainViewersWhenOccupantLeaves").amount ?? 0;
-    this.players[side].viewers += bonus;
+    this.moveGuest(side, from, to);
     this.usedAction = true;
     this.log.unshift(`‘${guest.card.name}’ 이동 · ${this.name(toSide)} 방송 슬롯 (${to.x}, ${to.y})`);
     this.resolveVictory();
@@ -186,6 +177,27 @@ class BroadcastMatch {
       if (!hasFollowup) this.extraMove = null;
     }
     return true;
+  }
+
+  moveGuest(side, from, to) {
+    const guest = from.guest;
+    const hp = this.rawHp(from);
+    from.guest = null;
+    to.guest = guest;
+    guest.hp = Math.min(hp, this.rawMaxHp(to));
+    guest.moved = this.turn;
+    if (this.effect(to.broadcast, "broadcast.always.disableIdolActiveAndLockMoveOnEnter").lockMoveOnEnterUntilNextTurn) {
+      guest.lockedUntil = this.turn + 1;
+    }
+    const bonus = this.effect(from.broadcast, "broadcast.always.gainViewersWhenOccupantLeaves").amount ?? 0;
+    this.players[side].viewers += bonus;
+  }
+
+  compassTargets(side, source, tag) {
+    if (!this.allSlots().includes(source) || source.guest?.side !== side || source.guest.faceDown ||
+        this.broadcastLocked(source)) return [];
+    return this.allSlots().filter((slot) => slot !== source && slot.broadcast && (!slot.guest ||
+      (slot.guest.side !== side && this.tagged(source.guest.card, tag) && !(source.guest.attackForbiddenUntil >= this.turn))));
   }
 
   allSlots() { return Object.values(this.players).flatMap((player) => player.slots); }
@@ -251,6 +263,9 @@ class BroadcastMatch {
     const loss = -Math.abs(this.effect(card, "character.rest.loseViewers").amount ?? 0);
     const leave = this.effect(slot.broadcast, "broadcast.always.gainViewersWhenOccupantLeaves").amount ?? 0;
     player.viewers = Math.max(0, player.viewers + gain + this.effectAmount(side, card, loss) + leave);
+    const fetch = card.effects?.find(({ ref, timing }) => timing === "Rest" && ref === "character.fetchCardsToHandByTags");
+    if (fetch) this.queueDeckSearch(side, fetch.params.allTags, fetch.params.kind);
+
   }
 
   collabSilenced(slot) {
@@ -274,12 +289,39 @@ class BroadcastMatch {
   collab(side, fromSide, from, toSide, to) {
     if (!this.canCollab(side, fromSide, from, toSide, to)) return null;
     this.extraMove = null;
-    return this.resolveCollab(side, from, to);
+    return this.beginCollab(side, from, to);
   }
 
-  resolveCollab(side, from, to, forced = false) {
+  beginCollab(side, from, to, forced = false) {
+    this.usedAction = true;
+    const pre = { kind: "preCollab", actor: side, from, to, forced, spends: [],
+      sides: [from.guest.side, to.guest.side] };
+    const disabled = [from, to].some((slot) => this.effect(slot.broadcast,
+      "broadcast.always.noFaceDownSummonAndDisablePreCollabEffects").disablePreCollabEffects);
+    if (!disabled && !to.guest.faceDown && from.guest.side !== to.guest.side) return this.advancePreCollab(pre);
+    return this.resolveCollab(side, from, to, forced);
+  }
+
+  advancePreCollab(choice) {
+    while (choice.sides.length) {
+      choice.side = choice.sides.shift();
+      this.contentChoice = choice;
+      if (this.contentCandidates(choice.side).length) return null;
+    }
+    this.contentChoice = null;
+    return this.resolveCollab(choice.actor, choice.from, choice.to, choice.forced, choice.spends);
+  }
+
+  resolveCollab(side, from, to, forced = false, spends = []) {
     const guest = from.guest;
     const host = to.guest;
+    for (const { participant, bonus } of spends) {
+      const slot = participant === guest ? from : to;
+      const hp = this.rawHp(slot);
+      participant.hpMaxDelta = (participant.hpMaxDelta ?? 0) + bonus;
+      participant.tensionDelta = (participant.tensionDelta ?? 0) + bonus;
+      participant.hp = hp + bonus;
+    }
     const hidden = host.faceDown;
     host.faceDown = false;
     const result = { side, participants: [guest, host], cards: [guest.card, host.card],
@@ -321,6 +363,15 @@ class BroadcastMatch {
         this.log.unshift(`‘${defeated.card.name}’ 휴식 효과 · ‘${survivor.card.name}’ 합방 텐션 ${previous - next} 감소.`);
       }
     }
+    for (const { participant } of spends) {
+      const slot = this.allSlots().find((position) => position.guest === participant);
+      if (!slot || this.broadcastLocked(slot)) continue;
+      this.players[participant.side].viewers += this.rawHp(slot) * 1000;
+      this.retire(slot);
+      result.defeated[participant === guest ? 0 : 1] = true;
+      result.after[participant === guest ? 0 : 1] = 0;
+    }
+    result.slots = [from, to];
     this.usedAction = true;
     this.afterCollab = result;
     this.log.unshift(`‘${guest.card.name}’ · ‘${host.card.name}’ 합방 종료.`);
@@ -333,6 +384,16 @@ class BroadcastMatch {
     const card = player.hand[index];
     if (!result || card?.contentType !== "Collab" || player.viewers < card.cost) return null;
     const ref = card.effects?.find((effect) => effect.timing === "PostCollab")?.ref;
+    if (ref === "content.postCollabTabiBoostAndRebattle") {
+      const [own, rival] = [true, false].map((same) => this.allSlots().find(({ guest }) =>
+        guest && result.participants.includes(guest) && (guest.side === side) === same));
+      const params = this.effect(card, ref);
+      if (!own || !rival || this.hp(own) <= 0 || this.hp(rival) <= 0 || !this.tagged(own.guest.card, params.tabiTag)) return null;
+      const sources = this.allSlots().filter(({ guest }) => guest?.side === side && !guest.faceDown && this.tagged(guest.card, params.bunnyTag));
+      const hp = sources.reduce((sum, slot) => sum + this.rawHp(slot), 0);
+      const tension = sources.reduce((sum, slot) => sum + this.tension(slot), 0);
+      return hp || tension ? { card, rebattle: [own, rival], hp, tension } : null;
+    }
     const heal = ref === "content.postCollabHealOwnParticipant";
     if (!heal && ref !== "content.forbidOpponentAttackUntilNextTurn") return null;
     const participant = result.participants.find((guest) => (guest.side === side) === heal);
@@ -348,7 +409,15 @@ class BroadcastMatch {
     const player = this.players[side];
     player.viewers -= use.card.cost;
     player.rest.push(...player.hand.splice(index, 1));
-    if (use.heal) {
+    if (use.rebattle) {
+      const [own, rival] = use.rebattle;
+      const hp = this.rawHp(own);
+      own.guest.hpMaxDelta = (own.guest.hpMaxDelta ?? 0) + use.hp;
+      own.guest.hp = hp + use.hp;
+      own.guest.tensionDelta = (own.guest.tensionDelta ?? 0) + use.tension;
+      this.afterCollab = null;
+      this.beginCollab(this.actor, own, rival, true);
+    } else if (use.heal) {
       this.heal(use.slot, this.effect(use.card, "content.postCollabHealOwnParticipant").amount);
     } else {
       use.slot.guest.attackForbiddenUntil = this.turn + 1;
@@ -375,10 +444,14 @@ class BroadcastMatch {
     if (card.contentType === "Collab") return "이 콘텐츠는 지정된 합방 타이밍에 사용합니다.";
     if (player.viewers < card.cost) return "콘텐츠에 필요한 시청자가 부족합니다.";
     const ref = card.effects?.[0]?.ref;
+    if (ref === "content.moveOwnCharToEmptyOrBattleIfTagged") {
+      return this.compassTargets(side, slot, this.effect(card, ref).tag).length ? "" : "이동할 내 앞면 캐릭터를 선택하세요.";
+    }
     if (ref === "content.lockBroadcastIdNoMoveNoKOUntilNextEnd") {
       const tag = this.effect(card, ref).requireTag;
-      const controlsTag = this.allSlots().some(({ guest }) => guest?.side === side && !guest.faceDown && this.tagged(guest.card, tag));
-      return controlsTag && this.allSlots().includes(slot) && slot.broadcast ? "" : "앞면 #타비를 컨트롤한 상태에서 방송 슬롯을 선택하세요.";
+      return this.allSlots().includes(slot) && slot.broadcast && !slot.content &&
+        slot.guest && !slot.guest.faceDown && this.tagged(slot.guest.card, tag)
+        ? "" : "설치형 콘텐츠가 없는 앞면 #타비 방송을 선택하세요.";
     }
     if (ref === "content.lasting.buffTagTensionAndHp") {
       return player.slots.includes(slot) && slot.broadcast && !slot.content ? "" : "콘텐츠가 없는 내 방송 슬롯을 선택하세요.";
@@ -418,12 +491,14 @@ class BroadcastMatch {
     const previousRestCount = player.rest.length;
     if (ref === "content.lockBroadcastIdNoMoveNoKOUntilNextEnd") {
       slot.broadcastLockUntil = this.turn + 1;
-      player.rest.push(card);
+      slot.content = { card, side };
     } else if (card.contentType === "Lasting") {
       slot.content = { card, side };
     } else {
       player.rest.push(card);
-      if (ref === "content.peekTopAndTakeTaggedCharacterOrBottom") {
+      if (ref === "content.moveOwnCharToEmptyOrBattleIfTagged") {
+        this.contentChoice = { side, kind: "compassMove", source: slot, tag: this.effect(card, ref).tag };
+      } else if (ref === "content.peekTopAndTakeTaggedCharacterOrBottom") {
         this.startPeek(side, card.effects[0].params, "Character", true);
       } else if (ref === "content.invertNegativeAmountForTagThisTurn") {
         player.negativeInvert = { tag: card.effects[0].params.tag, turn: this.turn };
@@ -467,11 +542,12 @@ class BroadcastMatch {
           if (!installed.content) continue;
           this.players[installed.content.side].rest.push(installed.content.card);
           installed.content = null;
+          delete installed.broadcastLockUntil;
         }
       }
     }
     this.usedAction = true;
-    this.log.unshift(`‘${card.name}’ ${card.contentType === "Lasting" && ref !== "content.lockBroadcastIdNoMoveNoKOUntilNextEnd" ? "설치" : "사용"}.`);
+    this.log.unshift(`‘${card.name}’ ${card.contentType === "Lasting" ? "설치" : "사용"}.`);
     return true;
   }
 
@@ -481,26 +557,95 @@ class BroadcastMatch {
     const tags = params.allTags ?? [params.tag];
     const eligible = revealed.filter((card) => card.kind === kind && tags.every((tag) => this.tagged(card, tag)));
     if (publicReveal) this.publicReveal = { side, cards: revealed };
-    this.contentChoice = { side, kind: "peek", revealed, eligible, cost, publicReveal, remaining: 1 };
+    this.contentChoice = { side, kind: "peek", revealed, eligible, cost, publicReveal,
+      remaining: publicReveal ? 1 : eligible.length, reorder: !publicReveal || !eligible.length };
   }
 
-  finishPeek(side, card) {
+  finishPeek(side) {
+    const choice = this.contentChoice;
+    if (choice.reorder && choice.revealed.length > 1) {
+      this.contentChoice = { kind: "peekOrder", side, pending: choice.revealed.slice() };
+    } else {
+      this.players[side].main.push(...this.players[side].main.splice(0, choice.revealed.length));
+      this.contentChoice = null;
+    }
+    return true;
+  }
+
+  queueDeckSearch(side, tags, kind) {
+    (this.pendingSearches ??= []).push({ side, tags, kind });
+  }
+
+  nextSearch() {
+    while (!this.contentChoice && this.pendingSearches?.length) {
+      const { side, tags, kind } = this.pendingSearches.shift();
+      this.startDeckSearch(side, tags, kind);
+    }
+  }
+
+  emptyBroadcasts(side) {
+    return this.players[side].slots.filter((slot) => slot.broadcast && !slot.guest);
+  }
+
+  restSummonCards(side, tag, donate) {
+    const player = this.players[side];
+    return player.rest.filter((card) => card.kind === "Character" && this.tagged(card, tag) &&
+      (!donate || player.viewers >= Math.floor(card.appearCost / 2)));
+  }
+
+  startRestSummon(side, tag, remaining, donate = false) {
+    if (this.emptyBroadcasts(side).length && this.restSummonCards(side, tag, donate).length) {
+      this.contentChoice = { side, kind: "summonRest", tag, remaining, donate };
+    }
+  }
+
+  choiceSlots(side) {
+    const choice = this.contentChoice;
+    if (choice?.side !== side) return [];
+    if (choice.kind === "summonRestSlot") return this.emptyBroadcasts(side);
+    if (choice.kind === "tabiSearchMode" && this.players[side].main.some((card) => this.tagged(card, "#뿡댕이"))) return this.players[side].slots.filter((slot) =>
+      slot.guest?.side === side && !slot.guest.faceDown && !this.broadcastLocked(slot) && this.tagged(slot.guest.card, "#뿡댕이"));
+    if (choice.kind === "compassMove") return this.compassTargets(side, choice.source, choice.tag);
+    return [];
+  }
+
+  chooseEffectSlot(side, slot) {
+    if (!this.choiceSlots(side).includes(slot)) return false;
     const choice = this.contentChoice;
     const player = this.players[side];
-    const top = player.main.splice(0, choice.revealed.length);
-    if (card) {
-      const index = top.indexOf(card);
-      player.hand.push(...top.splice(index, 1));
-      player.viewers -= choice.cost;
-    }
-    player.main.push(...top);
     this.contentChoice = null;
+    if (choice.kind === "tabiSearchMode") {
+      this.retire(slot);
+      this.startDeckSearch(side, ["#타비"]);
+      if (this.contentChoice) this.contentChoice.nextTag = "#뿡댕이";
+      else this.startDeckSearch(side, ["#뿡댕이"]);
+    } else if (choice.kind === "compassMove") {
+      if (slot.guest) this.beginCollab(side, choice.source, slot, true);
+      else {
+        const previousMove = choice.source.guest.moved;
+        this.moveGuest(side, choice.source, slot);
+        slot.guest.moved = previousMove;
+        this.resolveVictory();
+      }
+    } else {
+      const card = choice.card;
+      player.rest.splice(player.rest.indexOf(card), 1);
+      slot.guest = { card, side, appeared: this.turn, moved: 0, faceDown: false };
+      if (choice.donate) {
+        const amount = Math.floor(card.appearCost / 2);
+        player.viewers -= amount;
+        this.players[this.opponent(side)].viewers += amount;
+      }
+      this.applyAdjacentAppearanceEffect(slot);
+      if (!this.contentChoice && choice.remaining > 1) this.startRestSummon(side, choice.tag, choice.remaining - 1);
+      this.log.unshift(`‘${card.name}’ 휴식 존에서 출연.`);
+    }
     return true;
   }
 
   startDeckSearch(side, tags, kind) {
     const eligible = this.players[side].main.filter((card) =>
-      card.kind === kind && tags.every((tag) => this.tagged(card, tag)));
+      (!kind || card.kind === kind) && tags.every((tag) => this.tagged(card, tag)));
     this.contentChoice = eligible.length ? { side, kind: "search", eligible, remaining: 1 } : null;
   }
 
@@ -508,7 +653,14 @@ class BroadcastMatch {
     const choice = this.contentChoice;
     if (!choice || choice.side !== side) return [];
     if (choice.kind === "peek") return this.players[side].viewers >= choice.cost ? choice.eligible : [];
+    if (choice.kind === "peekOrder") return choice.pending;
     if (choice.kind === "search") return choice.eligible;
+    if (choice.kind === "preCollab") {
+      const player = this.players[side];
+      if (!this.tagged(player.idol, "#클리셰") || player.rest.filter(({ kind }) => kind === "Character").length < 5) return [];
+      return player.hand.filter((card) => card.effects?.some(({ ref }) => ref === "content.collabClicheSpendBuffRefund"));
+    }
+    if (choice.kind === "summonRest") return this.restSummonCards(side, choice.tag, choice.donate);
     if (!["discard", "return"].includes(choice.kind)) return [];
     const player = this.players[side];
     return choice.kind === "discard" ? player.hand : player.rest.slice(0, choice.eligible);
@@ -517,11 +669,41 @@ class BroadcastMatch {
   chooseContentCard(side, index) {
     const choice = this.contentChoice;
     if (!choice || choice.side !== side || !Number.isInteger(index) || !this.contentCandidates(side)[index]) return false;
-    if (choice.kind === "peek") return this.finishPeek(side, this.contentCandidates(side)[index]);
+    if (choice.kind === "preCollab") {
+      const player = this.players[side];
+      const card = this.contentCandidates(side)[index];
+      const participant = [choice.from.guest, choice.to.guest].find((guest) => guest.side === side);
+      choice.spends.push({ participant, bonus: Math.floor(player.viewers / 1000) });
+      player.viewers = 0;
+      player.rest.push(...player.hand.splice(player.hand.indexOf(card), 1));
+      this.log.unshift(`‘${card.name}’ 합방 전 발동.`);
+      this.advancePreCollab(choice);
+      return true;
+    }
+    if (choice.kind === "summonRest") {
+      this.contentChoice = { ...choice, kind: "summonRestSlot", card: this.contentCandidates(side)[index] };
+      return true;
+    }
     const player = this.players[side];
+    if (choice.kind === "peek") {
+      const card = this.contentCandidates(side)[index];
+      player.hand.push(...player.main.splice(player.main.indexOf(card), 1));
+      player.viewers -= choice.cost;
+      choice.revealed = choice.revealed.filter((candidate) => candidate !== card);
+      choice.eligible = choice.eligible.filter((candidate) => candidate !== card);
+      if (--choice.remaining === 0 || !this.contentCandidates(side).length) this.finishPeek(side);
+      return true;
+    }
+    if (choice.kind === "peekOrder") {
+      const [card] = choice.pending.splice(index, 1);
+      player.main.push(...player.main.splice(player.main.indexOf(card), 1));
+      if (!choice.pending.length) this.contentChoice = null;
+      return true;
+    }
     if (choice.kind === "search") {
       player.hand.push(...player.main.splice(player.main.indexOf(choice.eligible[index]), 1));
       this.contentChoice = null;
+      if (choice.nextTag) this.startDeckSearch(side, [choice.nextTag]);
       return true;
     }
     if (choice.kind === "discard") {
@@ -581,9 +763,17 @@ class BroadcastMatch {
   finishContentChoice(side) {
     if (this.contentChoice?.side !== side) return false;
     if (this.contentChoice.kind === "peek") {
-      return !this.contentCandidates(side).length && this.finishPeek(side);
+      return this.finishPeek(side);
     }
-    if (this.contentChoice.kind !== "return") return false;
+    if (this.contentChoice.kind === "preCollab") {
+      this.advancePreCollab(this.contentChoice);
+      return true;
+    }
+    if (this.contentChoice.kind === "tabiSearchMode") {
+      this.startDeckSearch(side, ["#타비"]);
+      return true;
+    }
+    if (!["return", "summonRest", "summonRestSlot"].includes(this.contentChoice.kind)) return false;
     this.contentChoice = null;
     return true;
   }
@@ -604,6 +794,8 @@ class BroadcastMatch {
     const fetch = source.guest.card.effects?.find(({ ref, timing }) =>
       timing === "OnAppear" && ref === "character.fetchCardsToHandByTags");
     if (fetch) this.startDeckSearch(source.guest.side, fetch.params.allTags, fetch.params.kind);
+    const summon = this.effect(source.guest.card, "character.onAppear.callFromRestByTagToEmptyPlatforms");
+    if (summon.tag) this.startRestSummon(source.guest.side, summon.tag, summon.maxCount);
     if (!effect.amount) return;
     for (const slot of this.allSlots()) {
       if (slot.guest && !slot.guest.faceDown && slot.guest.side !== source.guest.side && this.adjacentOnBoard(source, slot)) {
@@ -616,13 +808,17 @@ class BroadcastMatch {
     if (!this.actionReady(side)) return "현재 행동권으로 효과를 사용할 수 없습니다.";
     const player = this.players[side];
     if (source === null) {
-      if (!player.idol.active?.some((effect) => effect.ref === "idol.active.fullHealOneControlled")) return "이 아이돌 효과는 웹 이식 중입니다.";
+
       if (player.idolUsedTurn === this.turn) return "이번 턴에 아이돌 효과를 이미 사용했습니다.";
       if (this.allSlots().some((slot) => slot.guest?.side === side && this.effect(slot.broadcast,
           "broadcast.always.disableIdolActiveAndLockMoveOnEnter").disableIdolActiveForOccupantOwner)) {
         return "방송 효과로 아이돌 효과를 사용할 수 없습니다.";
       }
       if (player.viewers < player.idol.activeCost) return "효과에 필요한 시청자가 부족합니다.";
+      if (player.idol.id === "IDOL-STL09") return !target && this.emptyBroadcasts(side).length &&
+        this.restSummonCards(side, "#리코", true).length ? "" : "출연 가능한 #리코 캐릭터와 빈 방송이 필요합니다.";
+      if (player.idol.id === "IDOL-STL04") return !target && player.main.some((card) => this.tagged(card, "#타비"))
+        ? "" : "덱에서 가져올 #타비 카드가 없습니다.";
       if (target?.guest?.side !== side || target.guest.faceDown) return "회복할 내 앞면 캐릭터를 선택하세요.";
       return "";
     }
@@ -701,7 +897,7 @@ class BroadcastMatch {
       this.players[side].viewers -= source.guest.card.activeCost ?? 0;
       source.guest.activeUsedTurn = this.turn;
       this.log.unshift(`‘${source.guest.card.name}’ 효과 · ‘${attacker.guest.card.name}’을 합방에 초대.`);
-      this.resolveCollab(side, attacker, source, true);
+      this.beginCollab(side, attacker, source, true);
       return true;
     }
     if (source && this.effect(source.guest?.card, "character.active.modifyTaggedOnBoard").tag) {
@@ -725,8 +921,14 @@ class BroadcastMatch {
       const player = this.players[side];
       player.viewers -= player.idol.activeCost;
       player.idolUsedTurn = this.turn;
-      this.heal(target, this.rawMaxHp(target));
-      this.log.unshift(`‘${player.idol.name}’ 효과 · ‘${target.guest.card.name}’ 체력 완전 회복.`);
+      if (player.idol.id === "IDOL-STL09") this.startRestSummon(side, "#리코", 1, true);
+      else if (player.idol.id === "IDOL-STL04") {
+        this.contentChoice = { kind: "tabiSearchMode", side };
+        if (!this.choiceSlots(side).length) this.finishContentChoice(side);
+      } else {
+        this.heal(target, this.rawMaxHp(target));
+        this.log.unshift(`‘${player.idol.name}’ 효과 · ‘${target.guest.card.name}’ 체력 완전 회복.`);
+      }
     } else {
       const effect = this.effect(source.guest.card, "character.active.adjacentHpDownAndTensionUpForTag");
       this.players[side].viewers -= source.guest.card.activeCost ?? 0;
@@ -741,7 +943,10 @@ class BroadcastMatch {
         adjacent.guest.hp = Math.max(0, Math.min(this.rawMaxHp(adjacent), this.rawHp(adjacent) + delta));
         adjacent.guest.tensionDelta = (adjacent.guest.tensionDelta ?? 0) + effect.tensionDelta;
         this.log.unshift(`‘${source.guest.card.name}’ 효과 · ‘${adjacent.guest.card.name}’ 체력 ${delta < 0 ? "감소" : "증가"}, 합방 텐션 증가.`);
-        if (this.hp(adjacent) <= 0) this.retire(adjacent);
+        if (this.hp(adjacent) <= 0) {
+          if (this.broadcastLocked(adjacent)) adjacent.guest.hp = 1;
+          else this.retire(adjacent);
+        }
       }
     }
     this.usedAction = true;
@@ -773,7 +978,11 @@ class BroadcastMatch {
   }
 
   completeAction() {
-    if (this.usedAction && !this.extraMove) return this.finishAction(this.actor);
+    if (!this.afterCollab) this.nextSearch();
+    if (this.usedAction && !this.extraMove && !this.contentChoice && !this.afterCollab) {
+      if (this.phase === "main") this.resolveVictory();
+      return this.finishAction(this.actor);
+    }
     return false;
   }
 
@@ -784,6 +993,12 @@ class BroadcastMatch {
     this.log.unshift(`${this.name(side)} ${this.usedAction ? "행동 종료" : "패스"}`);
     this.usedAction = false;
     if (this.passes === 2) {
+      for (const slot of this.allSlots()) {
+        if (slot.broadcastLockUntil !== this.turn || !slot.content) continue;
+        this.players[slot.content.side].rest.push(slot.content.card);
+        slot.content = null;
+        delete slot.broadcastLockUntil;
+      }
       this.turn++;
       this.passes = 0;
       this.actor = this.first;

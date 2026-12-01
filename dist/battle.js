@@ -132,7 +132,7 @@ function drawSide(key) {
       ? cardButton(slot.content.card.id, slot.content.side === "enemy", `data-platform-owner="${slot.content.side}"`,
         false, guest ? "slot-content-card tucked" : "slot-content-card") : "";
     const labels = [];
-    if (match.broadcastLocked(slot)) labels.push("이동·합방 퇴장 방지");
+    if (match.broadcastLocked(slot)) labels.push("이동·퇴장 방지");
     if (match.collabSilenced(slot)) labels.push("합방 전후 효과 제한");
     const locked = labels.length ? `<span class="slot-lock">${labels.join(" · ")}</span>` : "";
     return `<div class="slot occupied${highlighted ? " can-target" : ""}" ${coordinate} data-target-kind="${highlighted ?? ""}">
@@ -184,7 +184,7 @@ function detailAction(card, source) {
     error = match.flipError("player", slot);
   } else if (idol || slot?.guest?.side === "player") {
     const canUse = slot ? (online ? snapshot.private.characterEffects.includes(slot.id) : match.canUseCharacterEffect("player", slot))
-      : candidates.some((target) => !match.effectError("player", null, target));
+      : !match.effectError("player", null, null) || candidates.some((target) => !match.effectError("player", null, target));
     if (!canUse) {
       error = match.effectError("player", slot ?? null);
     }
@@ -305,7 +305,7 @@ function render() {
 
 function waitForOpponent() {
   clearTimeout(opponentTimer);
-  if (match.actor !== "enemy" || match.phase === "finished") return;
+  if (match.actor !== "enemy" || match.phase === "finished" || match.contentChoice) return;
   opponentTimer = setTimeout(() => {
     if (match.phase === "setup") {
       const slot = match.players.enemy.slots.find((slot) => match.canInstall("enemy", slot));
@@ -316,7 +316,12 @@ function waitForOpponent() {
           for (const toSide of ["player", "enemy"]) {
             const to = match.players[toSide].slots.find((slot) => match.canCollab("enemy", fromSide, from, toSide, slot));
             if (to) {
-              openCollab(match.collab("enemy", fromSide, from, toSide, to));
+              const result = match.collab("enemy", fromSide, from, toSide, to);
+              if (result) openCollab(result);
+              else {
+                completeLocalAction();
+                if (match.contentChoice) updateContentChoice();
+              }
               return;
             }
           }
@@ -324,7 +329,14 @@ function waitForOpponent() {
       }
       match.tryEnemyAppearance();
       while (match.contentChoice?.side === "enemy") {
-        if (!match.chooseContentCard("enemy", 0)) break;
+        if (match.contentChoice.kind === "summonRestSlot") {
+          if (!match.chooseEffectSlot("enemy", match.choiceSlots("enemy")[0])) break;
+        } else if (!match.chooseContentCard("enemy", 0)) break;
+      }
+      if (match.contentChoice?.side === "player") {
+        render();
+        updateContentChoice();
+        return;
       }
       match.finishAction("enemy");
     }
@@ -444,9 +456,10 @@ function useDetail() {
     const forcedFlip = ref === "content.forceOpponentFlipOrSack";
     const lock = ref === "content.lockBroadcastIdNoMoveNoKOUntilNextEnd";
     const silence = ref === "content.silenceCharacterCollabThisTurn";
-    if (card.contentType === "Lasting" || forcedFlip || silence) {
+    const compass = ref === "content.moveOwnCharToEmptyOrBattleIfTagged";
+    if (card.contentType === "Lasting" || forcedFlip || silence || compass) {
       target = { type: "content", index: source.index, hint: forcedFlip
-        ? "상대가 컨트롤하는 뒷면 캐릭터를 선택하세요." : lock ? "잠글 방송 슬롯을 선택하세요." : silence ? "합방 전후 효과를 제한할 앞면 캐릭터를 선택하세요." : "설치할 내 방송 슬롯을 선택하세요." };
+        ? "상대가 컨트롤하는 뒷면 캐릭터를 선택하세요." : lock ? "잠글 방송 슬롯을 선택하세요." : silence ? "합방 전후 효과를 제한할 앞면 캐릭터를 선택하세요." : compass ? "이동할 내 앞면 캐릭터를 선택하세요." : "설치할 내 방송 슬롯을 선택하세요." };
     } else {
       byId("zone-title").textContent = "콘텐츠 사용";
       byId("zone-cards").innerHTML = `<p>‘${card.name}’을 사용하시겠습니까?</p><button class="primary" data-confirm-content="${source.index}">사용</button>`;
@@ -468,6 +481,14 @@ function useDetail() {
       if (match.contentChoice) updateContentChoice();
     }
     return;
+  } else if (!match.effectError("player", null, null)) {
+    if (online) sendOnline({ type: "useEffect" });
+    else if (match.useEffect("player", null)) {
+      completeLocalAction();
+      render();
+      updateContentChoice();
+    }
+    return;
   } else {
     target = { type: "effect", source: null, hint: "효과를 적용할 캐릭터를 선택하세요." };
   }
@@ -485,8 +506,9 @@ function updateContentChoice() {
   const choice = match.contentChoice;
   const reaction = choice?.kind === "forcedFlip" || choice?.kind === "forcedSummon";
   const peek = choice?.kind === "peek";
+  const slotChoice = ["summonRestSlot", "tabiSearchMode", "compassMove"].includes(choice?.kind);
   const candidates = choice && match.contentCandidates("player");
-  byId("close-zone").hidden = choice?.kind === "discard" || choice?.kind === "search" || reaction || (peek && candidates.length > 0);
+  byId("close-zone").hidden = choice?.kind === "discard" || choice?.kind === "peekOrder" || choice?.kind === "search" || reaction || choice?.kind === "compassMove";
   byId("close-zone").textContent = (choice?.kind === "return" || peek) ? "선택 완료" : "닫기";
   if (!choice) {
     byId("zone").close();
@@ -504,6 +526,16 @@ function updateContentChoice() {
     if (!byId("zone").open) byId("zone").showModal();
     return;
   }
+  if (slotChoice) {
+    byId("zone-title").textContent = { summonRestSlot: "출연할 방송 선택", tabiSearchMode: "퇴장시킬 #뿡댕이 선택", compassMove: "이동 또는 합방할 방송 선택" }[choice.kind];
+    byId("zone-cards").innerHTML = match.choiceSlots("player").map((slot, index) =>
+      `<button class="quiet" data-effect-slot="${index}">${(online ? slot.own : match.players.player.slots.includes(slot)) ? "내" : "상대"} 방송 (${slot.x}, ${slot.y})</button>`).join("");
+    byId("close-zone").textContent = choice.kind === "tabiSearchMode" ? "#타비만 가져오기" : "선택 완료";
+    if (!byId("zone").open) byId("zone").showModal();
+    return;
+  }
+  if (choice.kind === "preCollab") byId("close-zone").textContent = "패스";
+  if (choice.kind === "summonRest") byId("close-zone").textContent = "선택 완료";
   if (peek) {
     byId("zone-title").textContent = candidates.length ? "덱에서 가져올 카드 선택" : "확인한 카드를 덱 아래로";
     const revealed = online ? choice.revealed.map(({ cardId }) => cards.get(cardId)) : choice.revealed;
@@ -519,7 +551,7 @@ function updateContentChoice() {
   }
   byId("zone-title").textContent = choice.kind === "discard"
     ? `버릴 카드 선택 · ${choice.remaining}장 남음`
-    : choice.kind === "search" ? "덱에서 가져올 카드 선택" : `덱으로 되돌릴 카드 선택 · 최대 ${choice.remaining}장`;
+    : choice.kind === "peekOrder" ? "덱 아래에 놓을 카드 순서 선택" : choice.kind === "preCollab" ? "합방 전 콘텐츠 사용" : choice.kind === "search" ? "덱에서 가져올 카드 선택" : choice.kind === "summonRest" ? "휴식 존에서 출연할 카드 선택" : `덱으로 되돌릴 카드 선택 · 최대 ${choice.remaining}장`;
   byId("zone-cards").innerHTML = match.contentCandidates("player").map((card, index) => `
     <button class="effect-choice-card quiet" data-content-choice="${index}">
       <img src="${art(card.id)}" alt=""><span>${card.name}</span>
@@ -531,11 +563,11 @@ function updateContentChoice() {
 function dismissZone(event) {
   event?.preventDefault();
   if (online) {
-    if (["return", "peek"].includes(match.contentChoice?.kind) && !byId("close-zone").hidden) sendOnline({ type: "finishContentChoice" });
+    if (["return", "peek", "summonRest", "summonRestSlot", "tabiSearchMode", "preCollab"].includes(match.contentChoice?.kind) && !byId("close-zone").hidden) sendOnline({ type: "finishContentChoice" });
     else if (!match.contentChoice) byId("zone").close();
     return;
   }
-  if (["discard", "search"].includes(match.contentChoice?.kind) || (match.contentChoice?.kind === "peek" && byId("close-zone").hidden)) return;
+  if (["discard", "search", "compassMove", "peekOrder"].includes(match.contentChoice?.kind)) return;
   if (match.finishContentChoice("player")) {
     completeLocalAction();
     render();
@@ -593,14 +625,25 @@ function finishCollab() {
   completeLocalAction();
   render();
   showCard(selection);
+  if (match.contentChoice) updateContentChoice();
 }
 
 function completeLocalAction() {
-  if (match.completeAction()) waitForOpponent();
+  let completed = match.completeAction();
+  while (match.contentChoice?.side === "enemy" && ["search", "preCollab", "peek", "peekOrder"].includes(match.contentChoice.kind)) {
+    if (["preCollab", "peek"].includes(match.contentChoice.kind)) match.finishContentChoice("enemy");
+    else match.chooseContentCard("enemy", 0);
+    completed = match.completeAction() || completed;
+  }
+  if (completed) waitForOpponent();
+  if (match.afterCollab && !byId("collab-window").open) {
+    byId("zone").close();
+    openCollab(match.afterCollab);
+  }
 }
 
 document.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-card], [data-zone], [data-action], [data-install-card], [data-broadcast-preview], [data-use-detail], [data-confirm-content], [data-post-collab], [data-content-choice], [data-reaction], [data-appearance-mode]");
+  const button = event.target.closest("[data-card], [data-zone], [data-action], [data-install-card], [data-broadcast-preview], [data-use-detail], [data-confirm-content], [data-post-collab], [data-content-choice], [data-effect-slot], [data-reaction], [data-appearance-mode]");
   if (!match || !button) return;
   const { card, side, zone, action, x, y, installCard, broadcastPreview } = button.dataset;
   if (button.dataset.appearanceMode) {
@@ -628,6 +671,18 @@ document.addEventListener("click", (event) => {
       showCard(selection);
       updateContentChoice();
     }
+  } else if (button.dataset.effectSlot !== undefined) {
+    const slot = match.choiceSlots("player")[Number(button.dataset.effectSlot)];
+    if (online) sendOnline({ type: "chooseEffectSlot", slotId: slot.id });
+    else if (match.chooseEffectSlot("player", slot)) {
+      if (match.afterCollab) {
+        byId("zone").close();
+        return openCollab(match.afterCollab);
+      }
+      completeLocalAction();
+      render();
+      updateContentChoice();
+    }
   } else if (button.dataset.contentChoice !== undefined) {
     if (online) {
       sendOnline({ type: "chooseContentCard",
@@ -644,7 +699,14 @@ document.addEventListener("click", (event) => {
       sendOnline({ type: "useCollabContent", cardInstanceId: snapshot.private.hand[Number(button.dataset.postCollab)]?.instanceId });
       return;
     }
+    const previous = match.afterCollab;
     if (match.useCollabContent("player", Number(button.dataset.postCollab))) {
+      if (match.afterCollab && match.afterCollab !== previous) return openCollab(match.afterCollab);
+      if (match.contentChoice) {
+        byId("collab-window").close();
+        completeLocalAction();
+        return updateContentChoice();
+      }
       render();
       drawCollabFollowup();
     }
@@ -694,6 +756,10 @@ document.addEventListener("click", (event) => {
       if (action === "collab") {
         const result = match.collab("player", target.side, target.slot, side, slot);
         if (result) openCollab(result);
+        else {
+          completeLocalAction();
+          if (match.contentChoice) updateContentChoice();
+        }
         return;
       } else if (action === "content") {
         changed = match.useContent("player", target.index, slot);
