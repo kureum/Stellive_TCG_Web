@@ -215,11 +215,6 @@
 .tutorial-lesson small {color: #634792; font-weight: 800}
 .tutorial-lesson h2 {margin: 2px 0 0; font-size: 1.14rem}
 .tutorial-body p {margin: 0 0 7px; color: #4d456a; line-height: 1.45}
-.tutorial-anatomy {display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 12px; align-items: start}
-.tutorial-anatomy img {inline-size: 100%; border-radius: 6px}
-.tutorial-anatomy dl {display: grid; gap: 5px; margin: 0; font-size: .8rem; line-height: 1.33}
-.tutorial-anatomy dt {display: inline; margin-inline-end: .4em; font-weight: 800; color: #533681}
-.tutorial-anatomy dd {display: inline; margin: 0}
 .tutorial-dialog-note {background: #f0e8ff; border-radius: 8px; padding: 8px 12px; color: #46316d; font-size: .86rem; line-height: 1.45}
 .tutorial-examples {
   grid-column: 1 / -1;
@@ -239,9 +234,35 @@
 }
 @media (max-width: 540px) {
   #tutorial-guide {padding: 12px; block-size: min(300px, calc(100dvh - 24px))}
-  .tutorial-anatomy {grid-template-columns: 62px minmax(0, 1fr); gap: 8px}
   .tutorial-body {font-size: .88rem}
 }
 @media (min-width: 581px) {
   .tutorial-battle #battle {--slot-h: clamp(98px, 12.5vh, 145px)}
+}
+
+#tutorial-guide:has(.tutorial-anatomy:not([hidden])) {
+  inline-size: min(1020px, calc(100% - 24px));
+  block-size: min(620px, calc(100dvh - 24px));
+}
+.tutorial-anatomy {
+  display: grid;
+  align-items: start;
+  grid-template-columns: min(300px, 36%) minmax(0, 1fr);
+  gap: 20px;
+}
+.tutorial-anatomy img {inline-size: 100%; border: 1px solid #c8b8e8; border-radius: 6px}
+.tutorial-anatomy dl {display: grid; gap: 8px; margin: 0; font-size: .88rem; line-height: 1.45}
+.tutorial-anatomy dl > div {
+  padding: 7px 11px;
+  border: 1px solid #ddd0f2;
+  border-radius: 8px;
+  background: #ffffffa6;
+}
+.tutorial-anatomy dt {margin-bottom: 3px; font-weight: 800; color: #533681}
+.tutorial-anatomy dd {margin: 0}
+.tutorial-card-example {display: block; margin-top: 3px; color: #514272}
+.tutorial-card-example strong {margin-inline-end: .25em}
+@media (max-width: 540px) {
+  .tutorial-anatomy {grid-template-columns: minmax(0, 1fr); gap: 12px}
+  .tutorial-anatomy img {inline-size: min(186px, 100%); justify-self: center}
 }
