@@ -181,23 +181,28 @@ class BroadcastMatch {
 
   moveGuest(side, from, to) {
     const guest = from.guest;
-    const hp = this.rawHp(from);
+    const hp = this.hp(from);
+    const bonusOnly = this.rawHp(from) <= 0;
+    const oldBonus = this.hpBonus(from);
     from.guest = null;
     to.guest = guest;
-    guest.hp = Math.min(hp, this.rawMaxHp(to));
+    const newBonus = this.hpBonus(to);
+    const nextHp = bonusOnly ? hp + newBonus - oldBonus : hp + Math.max(0, newBonus - oldBonus);
+    this.setHp(to, nextHp);
     guest.moved = this.turn;
     if (this.effect(to.broadcast, "broadcast.always.disableIdolActiveAndLockMoveOnEnter").lockMoveOnEnterUntilNextTurn) {
       guest.lockedUntil = this.turn + 1;
     }
     const bonus = this.effect(from.broadcast, "broadcast.always.gainViewersWhenOccupantLeaves").amount ?? 0;
     this.players[side].viewers += bonus;
+    this.retireAtZero(to);
   }
 
   compassTargets(side, source, tag) {
     if (!this.allSlots().includes(source) || source.guest?.side !== side || source.guest.faceDown ||
         this.broadcastLocked(source)) return [];
     return this.allSlots().filter((slot) => slot !== source && slot.broadcast && (!slot.guest ||
-      (slot.guest.side !== side && this.tagged(source.guest.card, tag) && !(source.guest.attackForbiddenUntil >= this.turn))));
+      (slot.guest.side !== side && this.tagged(source.guest.card, tag) && this.canParticipateInCollab(source, slot))));
   }
 
   allSlots() { return Object.values(this.players).flatMap((player) => player.slots); }
@@ -214,21 +219,42 @@ class BroadcastMatch {
       (this.effect(slot.broadcast, "broadcast.always.prepViewersAndOccupantHpDelta").hpMaxDelta ?? 0));
   }
   rawHp(slot) { return Math.min(this.rawMaxHp(slot), slot.guest.hp ?? this.rawMaxHp(slot)); }
-  hp(slot, location = slot) {
-    const hp = this.rawHp(slot);
-    return hp > 0 ? Math.max(0, hp + (this.lasting(location, slot.guest).hp ?? 0)) : 0;
+  hpBonus(slot) {
+    return this.lasting(slot, slot.guest).hp ?? 0;
   }
+
+  maxHp(slot) { return this.rawMaxHp(slot) + this.hpBonus(slot); }
+  hp(slot) { return Math.max(0, this.rawHp(slot) + this.hpBonus(slot)); }
+
+  setHp(slot, hp) {
+    slot.guest.hp = Math.max(0, Math.min(this.maxHp(slot), hp)) - this.hpBonus(slot);
+  }
+
+  retireAtZero(slot) {
+    if (slot.guest && this.hp(slot) === 0 && !this.broadcastLocked(slot)) this.retire(slot);
+  }
+
+  removeContent(slot) {
+    const hp = slot.guest ? this.hp(slot) : 0;
+    const bonusOnly = slot.guest && this.rawHp(slot) <= 0;
+    this.players[slot.content.side].rest.push(slot.content.card);
+    slot.content = null;
+    delete slot.broadcastLockUntil;
+    if (slot.guest && !bonusOnly) this.setHp(slot, hp);
+    this.retireAtZero(slot);
+  }
+
   tension(slot, location = slot) {
     const { card, side } = slot.guest;
     let total = card.tension + (slot.guest.tensionDelta ?? 0) + this.turnTensionDelta(slot) + (this.lasting(location, slot.guest).tension ?? 0);
     const platform = Object.values(this.players).find((player) => player.slots.includes(slot));
     for (const neighbor of platform.slots) {
-      if (!this.adjacent(slot, neighbor) || !neighbor.guest || neighbor.guest.faceDown || this.rawHp(neighbor) <= 0) continue;
+      if (!this.adjacent(slot, neighbor) || !neighbor.guest || neighbor.guest.faceDown || this.hp(neighbor) <= 0) continue;
       const effect = this.effect(neighbor.guest.card, "character.passive.adjacentCollabTensionDeltaForTag");
-      if (this.tagged(card, effect.tag)) total += effect.amount;
+      if (this.tagged(card, effect.tag)) total += this.effectAmount(neighbor.guest.side, neighbor.guest.card, effect.amount);
     }
     const passive = this.players[side].idol.passive?.find((effect) => effect.ref === "idol.passive.collabTensionByCurrentHpForTag");
-    if (this.players[side].slots.includes(location) && this.tagged(card, passive?.params.tag)) total += this.hp(slot, location);
+    if (this.players[side].slots.includes(location) && this.tagged(card, passive?.params.tag)) total += this.hp(slot);
     return Math.max(0, total);
   }
 
@@ -245,7 +271,7 @@ class BroadcastMatch {
   canCollab(side, fromSide, from, toSide, to) {
     if (!this.canStartFrom(side, from) || !this.players[fromSide]?.slots.includes(from) ||
         !this.players[toSide]?.slots.includes(to) || !to.broadcast || !to.guest ||
-        to.guest.side === side || (from.guest.attackForbiddenUntil ?? 0) >= this.turn) return false;
+        to.guest.side === side || !this.canParticipateInCollab(from, to)) return false;
     return fromSide === toSide ? this.adjacent(from, to) : from.y === 2 && to.y === 2 && from.x + to.x === 4;
   }
 
@@ -256,6 +282,7 @@ class BroadcastMatch {
 
   retire(slot) {
     const { card, side } = slot.guest;
+    const effects = this.fieldCharacterEffects(slot, "Rest");
     const player = this.players[side];
     player.rest.push(card);
     slot.guest = null;
@@ -263,7 +290,7 @@ class BroadcastMatch {
     const loss = -Math.abs(this.effect(card, "character.rest.loseViewers").amount ?? 0);
     const leave = this.effect(slot.broadcast, "broadcast.always.gainViewersWhenOccupantLeaves").amount ?? 0;
     player.viewers = Math.max(0, player.viewers + gain + this.effectAmount(side, card, loss) + leave);
-    const fetch = card.effects?.find(({ ref, timing }) => timing === "Rest" && ref === "character.fetchCardsToHandByTags");
+    const fetch = effects.find(({ ref }) => ref === "character.fetchCardsToHandByTags");
     if (fetch) this.queueDeckSearch(side, fetch.params.allTags, fetch.params.kind);
 
   }
@@ -272,12 +299,18 @@ class BroadcastMatch {
     return slot?.guest?.collabSilencedTurn === this.turn;
   }
 
+  fieldCharacterEffects(slot, timing) {
+    if (["PreCollab", "PostCollab"].includes(timing) && this.collabSilenced(slot)) return [];
+    return slot?.guest?.card.effects?.filter((effect) => effect.timing === timing) ?? [];
+  }
+
   broadcastLocked(slot) {
     return (slot?.broadcastLockUntil ?? 0) >= this.turn;
   }
 
-  preventLockedCollabKO(slot, location = slot) {
-    if (this.broadcastLocked(slot) && this.hp(slot, location) <= 0) slot.guest.hp = 1;
+  canParticipateInCollab(from, to) {
+    return Boolean(from?.guest && to?.guest && !this.broadcastLocked(from) &&
+      [from, to].every((slot) => !(slot.guest.attackForbiddenUntil >= this.turn)));
   }
 
   canStayAtZero(slot) {
@@ -293,6 +326,7 @@ class BroadcastMatch {
   }
 
   beginCollab(side, from, to, forced = false) {
+    if (!this.canParticipateInCollab(from, to)) return null;
     this.usedAction = true;
     const pre = { kind: "preCollab", actor: side, from, to, forced, spends: [],
       sides: [from.guest.side, to.guest.side] };
@@ -317,39 +351,34 @@ class BroadcastMatch {
     const host = to.guest;
     for (const { participant, bonus } of spends) {
       const slot = participant === guest ? from : to;
-      const hp = this.rawHp(slot);
+      const hp = this.hp(slot);
       participant.hpMaxDelta = (participant.hpMaxDelta ?? 0) + bonus;
       participant.tensionDelta = (participant.tensionDelta ?? 0) + bonus;
-      participant.hp = hp + bonus;
+      this.setHp(slot, hp + bonus);
     }
     const hidden = host.faceDown;
     host.faceDown = false;
     const result = { side, participants: [guest, host], cards: [guest.card, host.card],
-      before: [this.hp(from, to), this.hp(to)], tension: [this.tension(from, to), this.tension(to)],
+      before: [this.hp(from), this.hp(to)], tension: [this.tension(from, to), this.tension(to)],
       counter: false, defeated: [false, false] };
-    to.guest.hp = Math.max(0, this.rawHp(to) - result.tension[0] * (hidden ? 2 : 1));
-    this.preventLockedCollabKO(to);
-    result.defeated[1] = this.hp(to) <= 0 && !this.canStayAtZero(to);
+    this.setHp(to, this.hp(to) - result.tension[0] * (hidden ? 2 : 1));
+    result.defeated[1] = this.hp(to) <= 0 && !this.broadcastLocked(to) && !this.canStayAtZero(to);
     result.counter = !hidden && !result.defeated[1];
     if (result.counter) {
-      from.guest.hp = Math.max(0, this.rawHp(from) - result.tension[1]);
-      this.preventLockedCollabKO(from, to);
-      result.defeated[0] = this.hp(from, to) <= 0 && !this.canStayAtZero(from);
+      this.setHp(from, this.hp(from) - result.tension[1]);
+      result.defeated[0] = this.hp(from) <= 0 && !this.canStayAtZero(from);
     }
-    result.after = [this.hp(from, to), this.hp(to)];
+    result.after = [this.hp(from), this.hp(to)];
     if (result.defeated[1]) this.retire(to);
     if (result.defeated[0]) this.retire(from);
     if (!result.defeated[0]) {
       if (!forced || result.defeated[1]) guest.moved = this.turn;
       if (result.defeated[1] && !this.broadcastLocked(from)) {
-        const hp = this.rawHp(from);
-        from.guest = null;
-        to.guest = guest;
-        guest.hp = Math.min(hp, this.rawMaxHp(to));
-        if (this.effect(to.broadcast, "broadcast.always.disableIdolActiveAndLockMoveOnEnter").lockMoveOnEnterUntilNextTurn) {
-          guest.lockedUntil = this.turn + 1;
+        this.moveGuest(guest.side, from, to);
+        if (!to.guest) {
+          result.defeated[0] = true;
+          result.after[0] = 0;
         }
-        this.players[guest.side].viewers += this.effect(from.broadcast, "broadcast.always.gainViewersWhenOccupantLeaves").amount ?? 0;
       }
     }
     if (result.defeated[0] !== result.defeated[1]) {
@@ -365,10 +394,11 @@ class BroadcastMatch {
     }
     for (const { participant } of spends) {
       const slot = this.allSlots().find((position) => position.guest === participant);
-      if (!slot || this.broadcastLocked(slot)) continue;
-      this.players[participant.side].viewers += this.rawHp(slot) * 1000;
-      this.retire(slot);
-      result.defeated[participant === guest ? 0 : 1] = true;
+      if (!slot) continue;
+      this.players[participant.side].viewers += this.hp(slot) * 1000;
+      this.setHp(slot, 0);
+      this.retireAtZero(slot);
+      result.defeated[participant === guest ? 0 : 1] = !slot.guest;
       result.after[participant === guest ? 0 : 1] = 0;
     }
     result.slots = [from, to];
@@ -388,9 +418,9 @@ class BroadcastMatch {
       const [own, rival] = [true, false].map((same) => this.allSlots().find(({ guest }) =>
         guest && result.participants.includes(guest) && (guest.side === side) === same));
       const params = this.effect(card, ref);
-      if (!own || !rival || this.hp(own) <= 0 || this.hp(rival) <= 0 || !this.tagged(own.guest.card, params.tabiTag)) return null;
-      const sources = this.allSlots().filter(({ guest }) => guest?.side === side && !guest.faceDown && this.tagged(guest.card, params.bunnyTag));
-      const hp = sources.reduce((sum, slot) => sum + this.rawHp(slot), 0);
+      if (!this.canParticipateInCollab(own, rival) || this.hp(own) <= 0 || this.hp(rival) <= 0 || !this.tagged(own.guest.card, params.tabiTag)) return null;
+      const sources = this.allSlots().filter(({ guest }) => guest && !guest.faceDown && this.tagged(guest.card, params.bunnyTag));
+      const hp = sources.reduce((sum, slot) => sum + this.hp(slot), 0);
       const tension = sources.reduce((sum, slot) => sum + this.tension(slot), 0);
       return hp || tension ? { card, rebattle: [own, rival], hp, tension } : null;
     }
@@ -398,8 +428,8 @@ class BroadcastMatch {
     if (!heal && ref !== "content.forbidOpponentAttackUntilNextTurn") return null;
     const participant = result.participants.find((guest) => (guest.side === side) === heal);
     const slot = this.allSlots().find((slot) => slot.guest === participant);
-    if (!slot || this.hp(slot) <= 0) return null;
-    if (heal && this.rawHp(slot) >= this.rawMaxHp(slot)) return null;
+    if (!slot) return null;
+    if (heal && this.hp(slot) >= this.maxHp(slot)) return null;
     return { card, slot, heal };
   }
 
@@ -411,9 +441,9 @@ class BroadcastMatch {
     player.rest.push(...player.hand.splice(index, 1));
     if (use.rebattle) {
       const [own, rival] = use.rebattle;
-      const hp = this.rawHp(own);
+      const hp = this.hp(own);
       own.guest.hpMaxDelta = (own.guest.hpMaxDelta ?? 0) + use.hp;
-      own.guest.hp = hp + use.hp;
+      this.setHp(own, hp + use.hp);
       own.guest.tensionDelta = (own.guest.tensionDelta ?? 0) + use.tension;
       this.afterCollab = null;
       this.beginCollab(this.actor, own, rival, true);
@@ -433,7 +463,7 @@ class BroadcastMatch {
 
   heal(slot, amount) {
     const bonus = this.effect(slot.broadcast, "broadcast.always.prepViewersAndHealBonus").healBonus ?? 0;
-    slot.guest.hp = Math.min(this.rawMaxHp(slot), this.rawHp(slot) + amount + bonus);
+    this.setHp(slot, this.hp(slot) + amount + bonus);
   }
 
   contentError(side, index, slot) {
@@ -540,9 +570,7 @@ class BroadcastMatch {
       } else if (ref === "content.removeAllLastingContentsOnBoard") {
         for (const installed of this.allSlots()) {
           if (!installed.content) continue;
-          this.players[installed.content.side].rest.push(installed.content.card);
-          installed.content = null;
-          delete installed.broadcastLockUntil;
+          this.removeContent(installed);
         }
       }
     }
@@ -558,12 +586,16 @@ class BroadcastMatch {
     const eligible = revealed.filter((card) => card.kind === kind && tags.every((tag) => this.tagged(card, tag)));
     if (publicReveal) this.publicReveal = { side, cards: revealed };
     this.contentChoice = { side, kind: "peek", revealed, eligible, cost, publicReveal,
-      remaining: publicReveal ? 1 : eligible.length, reorder: !publicReveal || !eligible.length };
+      remaining: publicReveal ? 1 : eligible.length, reorder: !publicReveal || !eligible.length,
+      shuffleRemainder: publicReveal && eligible.length > 0 };
   }
 
   finishPeek(side) {
     const choice = this.contentChoice;
-    if (choice.reorder && choice.revealed.length > 1) {
+    if (choice.shuffleRemainder) {
+      this.shuffle(this.players[side].main);
+      this.contentChoice = null;
+    } else if (choice.reorder && choice.revealed.length > 1) {
       this.contentChoice = { kind: "peekOrder", side, pending: choice.revealed.slice() };
     } else {
       this.players[side].main.push(...this.players[side].main.splice(0, choice.revealed.length));
@@ -624,7 +656,7 @@ class BroadcastMatch {
       else {
         const previousMove = choice.source.guest.moved;
         this.moveGuest(side, choice.source, slot);
-        slot.guest.moved = previousMove;
+        if (slot.guest) slot.guest.moved = previousMove;
         this.resolveVictory();
       }
     } else {
@@ -689,8 +721,9 @@ class BroadcastMatch {
       const card = this.contentCandidates(side)[index];
       player.hand.push(...player.main.splice(player.main.indexOf(card), 1));
       player.viewers -= choice.cost;
-      choice.revealed = choice.revealed.filter((candidate) => candidate !== card);
-      choice.eligible = choice.eligible.filter((candidate) => candidate !== card);
+      choice.revealed = choice.revealed.slice();
+      choice.revealed.splice(choice.revealed.indexOf(card), 1);
+      choice.eligible.splice(index, 1);
       if (--choice.remaining === 0 || !this.contentCandidates(side).length) this.finishPeek(side);
       return true;
     }
@@ -791,8 +824,7 @@ class BroadcastMatch {
 
   applyAdjacentAppearanceEffect(source) {
     const effect = this.effect(source.guest.card, "character.onAppear.adjacentOppCollabTensionDeltaThisTurn");
-    const fetch = source.guest.card.effects?.find(({ ref, timing }) =>
-      timing === "OnAppear" && ref === "character.fetchCardsToHandByTags");
+    const fetch = this.fieldCharacterEffects(source, "OnAppear").find(({ ref }) => ref === "character.fetchCardsToHandByTags");
     if (fetch) this.startDeckSearch(source.guest.side, fetch.params.allTags, fetch.params.kind);
     const summon = this.effect(source.guest.card, "character.onAppear.callFromRestByTagToEmptyPlatforms");
     if (summon.tag) this.startRestSummon(source.guest.side, summon.tag, summon.maxCount);
@@ -857,7 +889,7 @@ class BroadcastMatch {
     if (!this.actionReady(side) || !this.allSlots().includes(source) || guest?.side !== side || guest.faceDown ||
         guest.activeUsedTurn === this.turn || this.players[side].viewers < (guest.card.activeCost ?? 0)) return [];
     if (guest.card.effects?.some(({ ref }) => ref === "character.active.forceBattleTargetAnywhere")) {
-      return this.allSlots().filter((slot) => slot.guest && !slot.guest.faceDown && slot.guest.side !== side);
+      return this.allSlots().filter((slot) => slot.guest && !slot.guest.faceDown && slot.guest.side !== side && this.canParticipateInCollab(slot, source));
     }
     const effect = this.effect(guest.card, "character.active.modifyTaggedOnBoard");
     return effect.tag ? this.allSlots().filter((slot) => slot.guest && !slot.guest.faceDown &&
@@ -903,10 +935,10 @@ class BroadcastMatch {
     if (source && this.effect(source.guest?.card, "character.active.modifyTaggedOnBoard").tag) {
       if (!this.characterPublicTargets(side, source).includes(target)) return false;
       const effect = this.effect(source.guest.card, "character.active.modifyTaggedOnBoard");
-      const currentHp = this.rawHp(target);
+      const currentHp = this.hp(target);
       const victim = target.guest;
       victim.hpMaxDelta = (victim.hpMaxDelta ?? 0) + effect.hpMaxDelta;
-      victim.hp = Math.min(currentHp, this.rawMaxHp(target));
+      this.setHp(target, currentHp + effect.hpMaxDelta);
       const oldTension = victim.card.tension + (victim.tensionDelta ?? 0);
       const delta = this.effectAmount(side, source.guest.card, effect.tensionDelta);
       victim.tensionDelta = Math.max(0, oldTension + delta) - victim.card.tension;
@@ -926,7 +958,7 @@ class BroadcastMatch {
         this.contentChoice = { kind: "tabiSearchMode", side };
         if (!this.choiceSlots(side).length) this.finishContentChoice(side);
       } else {
-        this.heal(target, this.rawMaxHp(target));
+        this.heal(target, this.maxHp(target));
         this.log.unshift(`‘${player.idol.name}’ 효과 · ‘${target.guest.card.name}’ 체력 완전 회복.`);
       }
     } else {
@@ -940,13 +972,10 @@ class BroadcastMatch {
       }
       for (const adjacent of effect.tag ? targets : []) {
         const delta = this.effectAmount(side, source.guest.card, -Math.abs(effect.hp));
-        adjacent.guest.hp = Math.max(0, Math.min(this.rawMaxHp(adjacent), this.rawHp(adjacent) + delta));
+        this.setHp(adjacent, this.hp(adjacent) + delta);
         adjacent.guest.tensionDelta = (adjacent.guest.tensionDelta ?? 0) + effect.tensionDelta;
         this.log.unshift(`‘${source.guest.card.name}’ 효과 · ‘${adjacent.guest.card.name}’ 체력 ${delta < 0 ? "감소" : "증가"}, 합방 텐션 증가.`);
-        if (this.hp(adjacent) <= 0) {
-          if (this.broadcastLocked(adjacent)) adjacent.guest.hp = 1;
-          else this.retire(adjacent);
-        }
+        this.retireAtZero(adjacent);
       }
     }
     this.usedAction = true;
@@ -959,14 +988,18 @@ class BroadcastMatch {
     let gain = base;
     for (const platform of Object.values(this.players)) {
       for (const slot of platform.slots) {
-        if (slot.guest?.side !== side) continue;
+        if (!slot.guest) continue;
         const { card } = slot.guest;
+        if (platform === this.players[side] && !slot.guest.faceDown) {
+          const amount = this.effect(card, "character.passive.reduceOwnerPrepViewers").amount ?? 0;
+          gain += this.effectAmount(slot.guest.side, card, amount);
+        }
+        if (slot.guest.side !== side) continue;
         const tagged = this.effect(slot.broadcast, "broadcast.always.taggedOccupantPrepViewersBonus");
         const broadcastBonus = tagged.tag ? (!slot.guest.faceDown && card.hashtags?.includes(tagged.tag) ? tagged.amount : 0)
           : slot.broadcast.viewersModifier ?? 0;
         gain += base + broadcastBonus;
         if (slot.guest.faceDown) continue;
-        gain += this.effect(card, "character.passive.reduceOwnerPrepViewers").amount ?? 0;
         const adjacentBonus = this.effect(card, "character.passive.viewersBonusIfAdjacentToTag");
         if (adjacentBonus.tag && platform.slots.some((neighbor) => this.adjacent(slot, neighbor) &&
             neighbor.guest?.side === side && !neighbor.guest.faceDown && neighbor.guest.card.hashtags?.includes(adjacentBonus.tag))) {
@@ -979,6 +1012,7 @@ class BroadcastMatch {
 
   completeAction() {
     if (!this.afterCollab) this.nextSearch();
+    if (!this.usedAction && !this.contentChoice && !this.afterCollab && this.phase === "main") this.resolveVictory();
     if (this.usedAction && !this.extraMove && !this.contentChoice && !this.afterCollab) {
       if (this.phase === "main") this.resolveVictory();
       return this.finishAction(this.actor);
@@ -995,9 +1029,7 @@ class BroadcastMatch {
     if (this.passes === 2) {
       for (const slot of this.allSlots()) {
         if (slot.broadcastLockUntil !== this.turn || !slot.content) continue;
-        this.players[slot.content.side].rest.push(slot.content.card);
-        slot.content = null;
-        delete slot.broadcastLockUntil;
+        this.removeContent(slot);
       }
       this.turn++;
       this.passes = 0;
@@ -1008,7 +1040,8 @@ class BroadcastMatch {
         player.viewers += this.prepGain(owner);
       }
       this.log.unshift(`${this.turn}턴 준비 단계 · 손패 드로우 및 시청자 획득.`);
-      this.resolveVictory();
+      this.nextSearch();
+      if (!this.contentChoice) this.resolveVictory();
     } else {
       this.actor = this.opponent(side);
     }

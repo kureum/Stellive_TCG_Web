@@ -203,7 +203,7 @@ function showCard(id, source = null, openTab = true) {
   const stats = [
     ["코스트", card.appearCost ?? card.activeCost ?? card.cost, undefined],
     ["체력", slot ? match.hp(slot) : card.hpMax, card.hpMax],
-    ["최대 체력", slot ? match.rawMaxHp(slot) : undefined, card.hpMax],
+    ["최대 체력", slot ? match.maxHp(slot) : undefined, card.hpMax],
     ["합방 텐션", slot ? match.tension(slot) : card.tension, card.tension],
     ["시청자 보정", card.viewersModifier],
     ["방송 한도", card.maxBroadcastSlots],
@@ -339,6 +339,10 @@ function waitForOpponent() {
         return;
       }
       match.finishAction("enemy");
+      if (match.contentChoice) {
+        completeLocalAction();
+        if (match.contentChoice?.side === "player") updateContentChoice();
+      }
     }
     render();
     waitForOpponent();
@@ -538,10 +542,13 @@ function updateContentChoice() {
   if (choice.kind === "summonRest") byId("close-zone").textContent = "선택 완료";
   if (peek) {
     byId("zone-title").textContent = candidates.length ? "덱에서 가져올 카드 선택" : "확인한 카드를 덱 아래로";
+    if (choice.shuffleRemainder) byId("close-zone").textContent = "선택 없이 덱 셔플";
     const revealed = online ? choice.revealed.map(({ cardId }) => cards.get(cardId)) : choice.revealed;
+    const unmatched = candidates.slice();
     byId("zone-cards").innerHTML = revealed.map((card, index) => {
       const candidate = online ? choice.cards.findIndex(({ instanceId }) => instanceId === choice.revealed[index].instanceId)
-        : candidates.indexOf(card);
+        : unmatched.indexOf(card);
+      if (!online && candidate >= 0) unmatched[candidate] = null;
       const face = `<img src="${art(card.id)}" alt=""><span>${card.name}</span>`;
       return candidate < 0 ? `<div class="effect-choice-card">${face}</div>`
         : `<button class="effect-choice-card quiet" data-content-choice="${candidate}">${face}</button>`;
@@ -829,6 +836,10 @@ byId("end").addEventListener("click", () => {
   }
   if (!match.finishAction("player")) return;
   target = null;
+  if (match.contentChoice) {
+    completeLocalAction();
+    if (match.contentChoice?.side === "player") updateContentChoice();
+  }
   render();
   waitForOpponent();
 });
@@ -968,12 +979,13 @@ function applyOnline(next) {
       byId("close-zone").hidden = false;
       byId("close-zone").textContent = "닫기";
     }
-  } else if (previous?.contentSelectionPlayerId === next.selfId) {
-    updateContentChoice();
   } else if (next.lastCollab && collabVersion !== next.lastCollab.version) {
+    if (previous?.contentSelectionPlayerId === next.selfId) updateContentChoice();
     collabVersion = next.lastCollab.version;
     const { cards: entries, ...result } = next.lastCollab;
     openCollab({ ...result, cards: entries.map(({ cardId }) => cards.get(cardId)) });
+  } else if (previous?.contentSelectionPlayerId === next.selfId) {
+    updateContentChoice();
   } else if (byId("collab-window").open) {
     drawCollabFollowup();
   }

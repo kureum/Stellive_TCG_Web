@@ -48,7 +48,7 @@ function projectOnlineBattle(state, cards) {
     collabSilenced: (slot) => Boolean(slot.guest?.collabSilenced),
     broadcastLocked: (slot) => slot.broadcastLocked,
     hp: (slot) => slot.guest.hp,
-    rawMaxHp: (slot) => slot.guest.maxHp,
+    maxHp: (slot) => slot.guest.maxHp,
     tension: (slot) => slot.guest.tension,
     canInstall: (side, slot) => side === "player" && available.installationSlots.includes(slot?.id),
     actionReady: (side) => side === "player" && available.finishAction === "pass",

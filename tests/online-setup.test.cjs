@@ -791,3 +791,137 @@ test("Maid Rin pays per card and controls the private bottom-deck order", () => 
   assert.deepEqual(player.hand, [first]);
   assert.equal(player.viewers, 1000);
 });
+
+test("installed HP absorbs damage and removing the bonus retires only characters relying on it", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const group = rules.inspect(deck("IDOL-STL10"), cards).groups;
+  const match = new BroadcastMatch(group, group, () => 0);
+  const slot = match.slot("player", 1, 1);
+  slot.broadcast = cards.get("BRST-STL001");
+  const buff = cards.get("CNTS-STR015");
+  const rin = { ...cards.get("CHTR-STR009"), hpMax: 1 };
+  slot.content = { card: buff, side: "player" };
+  slot.guest = { side: "player", card: rin };
+  assert.equal(match.maxHp(slot), 2);
+  assert.equal(match.hp(slot), 2);
+  match.setHp(slot, match.hp(slot) - 1);
+  assert.equal(match.hp(slot), 1);
+  match.retireAtZero(slot);
+  assert.ok(slot.guest);
+  match.removeContent(slot);
+  assert.equal(slot.guest, null);
+  slot.guest = { side: "player", card: rin, hp: 1 };
+  slot.content = { card: buff, side: "player" };
+  match.removeContent(slot);
+  assert.equal(match.maxHp(slot), 1);
+  assert.equal(match.hp(slot), 1);
+});
+
+test("Mora lock blocks starting a collab and Our Tales pays even when retirement is delayed", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const group = rules.inspect(deck("IDOL-STL10"), cards).groups;
+  for (const heal of [false, true]) {
+    const match = new BroadcastMatch(group, group, () => 0);
+    match.phase = "main";
+    const from = match.slot("player", 2, 2);
+    const to = match.slot("enemy", 2, 2);
+    for (const [slot, side] of [[from, "player"], [to, "enemy"]]) {
+      slot.broadcast = cards.get("BRST-STL001");
+      slot.guest = { side, card: cards.get("CHTR-STR001") };
+    }
+    to.guest.card = { ...to.guest.card, hpMax: 10 };
+    to.content = { card: cards.get("CNTS-STR003"), side: "enemy" };
+    to.broadcastLockUntil = match.turn;
+    assert.equal(match.canParticipateInCollab(to, from), false);
+    assert.equal(match.canParticipateInCollab(from, to), true);
+    const participant = to.guest;
+    match.resolveCollab("player", from, to, false, [{ participant, bonus: 1 }]);
+    assert.equal(match.players.enemy.viewers, 5000);
+    assert.equal(match.hp(to), 0);
+    if (heal) match.heal(to, 1);
+    match.closeCollab();
+    match.completeAction();
+    match.finishAction(match.actor);
+    match.finishAction(match.actor);
+    assert.equal(Boolean(to.guest), heal);
+    if (heal) assert.equal(match.hp(to), 1);
+  }
+});
+
+test("Bunny peek shuffles the entire deck and local duplicate picks remain separate", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const group = rules.inspect(deck("IDOL-STL10"), cards).groups;
+  const match = new BroadcastMatch(group, group, () => 0);
+  const player = match.players.player;
+  const bunny = cards.get("CHTR-PST003");
+  const duplicate = { ...cards.get("CNTS-STR012"), hashtags: ["#린", "#말버릇"] };
+  const tail = cards.get("CHTR-STR001");
+  player.main = [duplicate, tail, duplicate];
+  player.viewers = 2000;
+  match.startPeek("player", { reveal: 3, allTags: ["#린", "#말버릇"], extraCostPer: 1000 }, "Content");
+  assert.ok(match.chooseContentCard("player", 0));
+  assert.deepEqual(match.contentCandidates("player"), [duplicate]);
+  assert.ok(match.chooseContentCard("player", 0));
+  assert.equal(player.viewers, 0);
+  for (const take of [false, true]) {
+    player.main = [bunny, duplicate, tail];
+    match.startPeek("player", { reveal: 2, tag: "#뿡댕이" }, "Character", true);
+    if (take) assert.ok(match.chooseContentCard("player", 0));
+    else assert.ok(match.finishContentChoice("player"));
+    assert.equal(match.contentChoice, null);
+    assert.deepEqual(player.main, take ? [tail, duplicate] : [duplicate, tail, bunny]);
+  }
+});
+
+test("collab eligibility checks both participants and Chat Ban only filters direct collab effects", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const group = rules.inspect(deck("IDOL-STL10"), cards).groups;
+  const match = new BroadcastMatch(group, group, () => 0);
+  match.phase = "main";
+  const rin = match.slot("player", 2, 2);
+  const rival = match.slot("enemy", 2, 2);
+  const direct = { timing: "PreCollab", ref: "test.direct" };
+  const rest = { timing: "Rest", ref: "test.rest" };
+  rin.broadcast = rival.broadcast = cards.get("BRST-STL001");
+  rin.guest = { side: "player", card: cards.get("CHTR-STR009"), appeared: 0 };
+  rival.guest = { side: "enemy", card: { ...cards.get("CHTR-STR001"), effects: [direct, rest] }, appeared: 0 };
+  match.players.player.viewers = 40000;
+  assert.equal(match.canCollab("player", "player", rin, "enemy", rival), true);
+  rival.guest.attackForbiddenUntil = match.turn;
+  assert.equal(match.canCollab("player", "player", rin, "enemy", rival), false);
+  assert.equal(match.canParticipateInCollab(rival, rin), false);
+  assert.deepEqual(match.characterPublicTargets("player", rin), []);
+  assert.equal(match.compassTargets("enemy", rival, "#타비").includes(rin), false);
+  assert.deepEqual(match.fieldCharacterEffects(rival, "PreCollab"), [direct]);
+  rival.guest.collabSilencedTurn = match.turn;
+  assert.deepEqual(match.fieldCharacterEffects(rival, "PreCollab"), []);
+  assert.deepEqual(match.fieldCharacterEffects(rival, "Rest"), [rest]);
+  match.turn++;
+  assert.deepEqual(match.fieldCharacterEffects(rival, "PreCollab"), [direct]);
+  assert.equal(match.canParticipateInCollab(rival, rin), true);
+});
+
+test("Gao affects the broadcast owner while Bunny inversion includes the adjacent passive", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const group = rules.inspect(deck("IDOL-STL04"), cards).groups;
+  const match = new BroadcastMatch(group, group, () => 0);
+  const source = match.slot("player", 1, 1);
+  const target = match.slot("player", 2, 1);
+  source.broadcast = target.broadcast = cards.get("BRST-STL001");
+  source.guest = { side: "enemy", card: cards.get("CHTR-STR006") };
+  const actorViewers = match.prepGain("enemy");
+  const ownerViewers = match.prepGain("player");
+  source.guest.card = cards.get("CHTR-PST001");
+  assert.equal(match.prepGain("enemy"), actorViewers);
+  assert.equal(match.prepGain("player"), ownerViewers + 1000);
+  target.guest = { side: "player", card: cards.get("CHTR-STR001") };
+  const base = target.guest.card.tension;
+  assert.equal(match.tension(target), base - 1);
+  match.players.enemy.negativeInvert = { tag: "#뿡댕이", turn: match.turn };
+  assert.equal(match.tension(target), base + 1);
+});

@@ -12,8 +12,7 @@
 ## 미이식 및 확인 필요
 
 - 웹은 일부 합방 후 콘텐츠·액티브·지속형 효과를 지원한다. 합방 전 콘텐츠, 일부 출연·휴식 트리거, 연속 이동과 재합방, 상대 강제 선택은 Unity 결과와 대조하며 채운다.
-- **Our Tales**의 카드 문구는 휴식 존 캐릭터 5장 조건과 시청자에 비례한 합방 텐션·체력 증가를 명시한다. Unity의 `CanActivateCollabClicheSpendBuffRefund` 및 연결된 현재 처리 경로에서는 태그·참가자를 검사하고 시청자 전액 소모와 합방 후 보상 상태를 설정한다. 5장 조건 및 능력치 증가 경로를 양쪽 모드에서 추가 대조한 뒤 제품 규칙을 확인한다.
-- **모라하지마**는 데이터 문구와 Unity 코드에서 지정 가능한 슬롯 및 지속 처리 설명이 다르다. 카드 문구는 #타비 캐릭터가 출연한 곳과 지속형 보존을 서술하고, Unity 처리에서는 #타비 조건을 사전 확인한 뒤 방송 슬롯 후보를 골라 슬롯 잠금을 건다. 실제 의도와 콘텐츠의 이동·만료 시점을 확인한다.
+- 체력 보정, 합방 참여 제한 및 콘텐츠 상호작용의 확정 판정은 [결정 기록](DECISION_LOG.md)에 적용 순서와 함께 기록한다.
 - 재접속 유예 시간, 시간 초과, 기권·이탈 및 서비스 장애 처리, 공개 대전 중 공개 기록의 범위는 디렉터 확인 후 확정한다.
 
 [Unity 덱 규칙](https://github.com/kureum/Stellive_TCG_Unity/blob/85eacec/Assets/Scripts/DeckBuilderManager.cs) · [대전 규칙](https://github.com/kureum/Stellive_TCG_Unity/blob/85eacec/Assets/Scripts/BattleManager.cs) · [효과 처리](https://github.com/kureum/Stellive_TCG_Unity/blob/85eacec/Assets/Scripts/EffectManager.cs)

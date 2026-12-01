@@ -106,6 +106,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
       if (choice.kind === "peek") {
         ownChoice.revealed = choice.revealed.map(cardView);
         ownChoice.cost = choice.cost;
+        ownChoice.shuffleRemainder = choice.shuffleRemainder;
       }
       if (choice.kind === "forcedFlip" || choice.kind === "forcedSummon") {
         ownChoice.cost = choice.cost;
@@ -128,7 +129,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
         slots: state?.slots.map((slot) => ({
           id: slotId(other, slot), x: slot.x, y: slot.y, broadcastLocked: match.broadcastLocked(slot), broadcast: cardView(slot.broadcast),
           character: !slot.guest ? null : slot.guest.faceDown ? { faceDown: true } : {
-            ...cardView(slot.guest.card), faceDown: false, hp: match.hp(slot), maxHp: match.rawMaxHp(slot), tension: match.tension(slot),
+            ...cardView(slot.guest.card), faceDown: false, hp: match.hp(slot), maxHp: match.maxHp(slot), tension: match.tension(slot),
             controllerId: participantId(slot.guest.side), collabSilenced: match.collabSilenced(slot),
           },
           content: slot.content ? { ...cardView(slot.content.card), controllerId: participantId(slot.content.side) } : null,
