@@ -10,6 +10,7 @@ const kind = { Idol: "아이돌", Broadcast: "방송", Character: "캐릭터", C
 const art = (id) => "../assets/" + (availableArt.has(id) ? id : "Card_Backside") + ".webp";
 const parameters = new URLSearchParams(location.search);
 const online = parameters.get("online") === "1";
+const tutorial = !online && parameters.get("tutorial") === "1";
 const preset = Number(parameters.get("preset"));
 const savedIds = Number.isInteger(preset) && preset >= 1 && preset <= 5
   ? deckRules.readPresets(cards)[preset - 1] : null;
@@ -206,7 +207,7 @@ function showCard(id, source = null, openTab = true) {
     ["최대 체력", slot ? match.maxHp(slot) : undefined, card.hpMax],
     ["합방 텐션", slot ? match.tension(slot) : card.tension, card.tension],
     ["시청자 보정", card.viewersModifier],
-    ["방송 한도", card.maxBroadcastSlots],
+    ["방송 한도", tutorial && card.kind === "Idol" ? 2 : card.maxBroadcastSlots],
   ].filter(([, value]) => Number.isFinite(value));
   const effects = [...(card.effects ?? []), ...(card.active ?? []), ...(card.passive ?? [])];
   byId("detail").innerHTML = `<button type="button" class="detail-preview" aria-label="${card.name} 카드 이미지 확대" aria-haspopup="dialog"><img src="${art(id)}" alt=""></button><small class="kind">${kind[card.kind]} · ${card.rarity} ${(card.charm ?? []).join(" / ")}</small><h1>${card.name}</h1><dl>${stats.map(([name, value, original]) => `<div><dt>${name}</dt><dd>${original === undefined ? format(value) : statValue(value, original)}</dd></div>`).join("")}</dl><p class="tags">${(card.hashtags ?? []).join(" ")}</p><div class="effects">${effects.map((effect) => `<p>${formatEffectText(effect)}</p>`).join("")}</div>${detailAction(card, source)}`;
@@ -214,6 +215,10 @@ function showCard(id, source = null, openTab = true) {
     button.setAttribute("aria-pressed", button.dataset.card === id);
   });
   if (openTab) showTab(false);
+  if (tutorial) {
+    byId("detail").dataset.tutorialCard = id;
+    battleTutorial.highlight();
+  }
 }
 
 function presentationFrame() {
@@ -274,7 +279,7 @@ function render() {
   }
   byId("round").textContent = String(match.turn).padStart(2, "0");
   byId("owner").textContent = match.phase === "finished" ? "대전 종료" : myAction ? "내 턴" : "상대 턴";
-  byId("battle-source").textContent = (online ? "온라인 · " : "") + (match.phase === "setup" ? "방송 설치" : "본게임");
+  byId("battle-source").textContent = (online ? "온라인 · " : tutorial ? "튜토리얼 · " : "") + (match.phase === "setup" ? "방송 설치" : "본게임");
   const end = byId("end");
   end.textContent = match.phase === "finished" ? "대전 종료" : !myAction ? "상대 턴" :
     match.phase === "setup" ? "방송 설치" : match.extraMove ? "이동 마치기" : "패스";
@@ -297,6 +302,7 @@ function render() {
     practiceResultShown = true;
     showBattleResult(match.winner === "player" ? "win" : "lose", "시청자 10만 명 달성");
   }
+  if (tutorial) battleTutorial.sync(match);
   const frame = previousFrame;
   if (present) requestAnimationFrame(() => {
     if (previousFrame === frame) battlePresentation.update(previous, frame, before);
@@ -307,6 +313,12 @@ function waitForOpponent() {
   clearTimeout(opponentTimer);
   if (match.actor !== "enemy" || match.phase === "finished" || match.contentChoice) return;
   opponentTimer = setTimeout(() => {
+    if (tutorial) {
+      battleTutorial.opponent(match);
+      render();
+      waitForOpponent();
+      return;
+    }
     if (match.phase === "setup") {
       const slot = match.players.enemy.slots.find((slot) => match.canInstall("enemy", slot));
       if (slot) match.install("enemy", slot, 0);
@@ -355,7 +367,10 @@ function reset() {
   if (byId("zone").open) byId("zone").close();
   byId("close-zone").hidden = false;
   byId("close-zone").textContent = "닫기";
-  match = new BroadcastMatch(playerDeck, enemyDeck);
+  if (tutorial) {
+    battleTutorial.reset();
+    match = battleTutorial.matchFor(cards, BroadcastMatch);
+  } else match = new BroadcastMatch(playerDeck, enemyDeck);
   displayedViewers.clear();
   previousFrame = undefined;
   selection = match.players.player.idol.id;
@@ -377,6 +392,7 @@ function openZone(key, zone) {
     ? side.rest.map((card) => cardButton(card.id)).join("") || "<p>휴식 중인 카드가 없습니다.</p>"
     : '<img class="card" src="../assets/Card_Backside.webp" alt="카드 뒷면"><p>남은 카드 수를 표시합니다.</p>';
   byId("zone").showModal();
+  if (tutorial) battleTutorial.sync(match);
 }
 
 function openSetup(slot) {
@@ -404,6 +420,7 @@ function openSetup(slot) {
   byId("broadcast-setup").hidden = false;
   showTab(false);
   byId("cancel-setup").focus();
+  if (tutorial) battleTutorial.highlight();
 }
 
 function closeSetup(restoreFocus = false) {
@@ -468,6 +485,7 @@ function useDetail() {
       byId("zone-title").textContent = "콘텐츠 사용";
       byId("zone-cards").innerHTML = `<p>‘${card.name}’을 사용하시겠습니까?</p><button class="primary" data-confirm-content="${source.index}">사용</button>`;
       byId("zone").showModal();
+      if (tutorial) battleTutorial.highlight();
       return;
     }
   } else if (source.slot?.guest?.faceDown) {
@@ -507,6 +525,11 @@ function resolveLocalReaction() {
 }
 
 function updateContentChoice() {
+  drawContentChoice();
+  if (tutorial) battleTutorial.highlight();
+}
+
+function drawContentChoice() {
   const choice = match.contentChoice;
   const reaction = choice?.kind === "forcedFlip" || choice?.kind === "forcedSummon";
   const peek = choice?.kind === "peek";
@@ -606,6 +629,7 @@ function drawCollabFollowup() {
   }).join("");
   byId("collab-followup").innerHTML = available ? `<p>합방 후 콘텐츠를 사용하시겠습니까?</p>${available}`
     : "<p>합방 결과를 확인했습니다. 합방을 종료할 수 있습니다.</p>";
+  if (tutorial) battleTutorial.highlight();
 }
 
 function openCollab(result) {
@@ -617,6 +641,7 @@ function openCollab(result) {
     </figure>`).join('<span class="collab-impact" aria-hidden="true">✦</span>');
   drawCollabFollowup();
   if (!byId("collab-window").open) byId("collab-window").showModal();
+  if (tutorial) battleTutorial.highlight();
 }
 
 function finishCollab() {
@@ -799,7 +824,10 @@ document.addEventListener("click", (event) => {
   }
 });
 byId("detail-tab").addEventListener("click", () => showTab(false));
-byId("log-tab").addEventListener("click", () => showTab(true));
+byId("log-tab").addEventListener("click", () => {
+  showTab(true);
+  if (tutorial) battleTutorial.sync(match);
+});
 byId("cancel-setup").addEventListener("click", () => closeSetup(true));
 byId("broadcast-setup").addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeSetup(true);
@@ -1013,7 +1041,7 @@ function showBattleResult(outcome, reason) {
   dialog.dataset.outcome = outcome;
   byId("result-heading").textContent = { win: "WIN", lose: "LOSE...", draw: "Draw" }[outcome];
   byId("result-reason").textContent = reason;
-  byId("result-exit").textContent = online ? "로비로 돌아가기" : "닫기";
+  byId("result-exit").textContent = online ? "로비로 돌아가기" : tutorial ? "메인으로 돌아가기" : "닫기";
   dialog.showModal();
 }
 
@@ -1113,13 +1141,16 @@ byId("battle-result").addEventListener("cancel", (event) => {
 });
 byId("result-exit").addEventListener("click", () => {
   if (online) exitOnline(exitAfterResult);
+  else if (tutorial) location.href = "../";
   else byId("battle-result").close();
 });
 
 if (online) startOnline();
 else {
-  if (parameters.has("intro")) battlePresentation.intro();
+  if (tutorial) battleTutorial.start(() => match, render, () => clearTimeout(opponentTimer));
+  else if (parameters.has("intro")) battlePresentation.intro();
   reset();
   byId("reset").hidden = false;
   document.querySelector("main").hidden = false;
+  if (tutorial) battleTutorial.highlight();
 }

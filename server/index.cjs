@@ -16,6 +16,7 @@ const files = new Map([
   ["/lobby/", ["lobby/index.html", "text/html"]],
   ["/lobby/lobby.js", ["lobby/lobby.js", "text/javascript"]],
   ["/battle/", ["battle/index.html", "text/html"]],
+  ["/battle-tutorial.js", ["battle-tutorial.js", "text/javascript"]],
   ["/battle.js", ["battle.js", "text/javascript"]],
   ["/battle-presentation.js", ["battle-presentation.js", "text/javascript"]],
   ["/battle-online.js", ["battle-online.js", "text/javascript"]],
