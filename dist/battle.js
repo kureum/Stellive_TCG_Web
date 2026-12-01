@@ -27,7 +27,8 @@ let detailSource;
 const displayedViewers = new Map();
 
 function buttonForSlot(action, side, slot, label) {
-  return `<button class="slot-action" data-action="${action}" data-side="${side}" data-x="${slot.x}" data-y="${slot.y}">${label}</button>`;
+  const disclosure = action === "setup" ? ' aria-controls="broadcast-setup" aria-expanded="false"' : "";
+  return `<button class="slot-action"${disclosure} data-action="${action}" data-side="${side}" data-x="${slot.x}" data-y="${slot.y}">${label}</button>`;
 }
 
 function statValue(value, original) {
@@ -397,6 +398,7 @@ function openZone(key, zone) {
 
 function openSetup(slot) {
   if (!match.canInstall("player", slot)) return;
+  if (setupSlot && setupSlot !== slot) closeSetup();
   setupSlot = slot;
   const broadcasts = new Map();
   for (const card of match.players.player.broadcasts) {
@@ -416,20 +418,40 @@ function openSetup(slot) {
       </button>
     </li>`).join("");
   list.scrollTop = 0;
-  byId("battle").hidden = true;
-  byId("broadcast-setup").hidden = false;
+  const panel = byId("broadcast-setup");
+  panel.hidden = false;
+  const trigger = setupTrigger(slot);
+  trigger?.setAttribute("aria-expanded", "true");
   showTab(false);
-  byId("cancel-setup").focus();
   if (tutorial) battleTutorial.highlight();
+  placeSetup();
+  byId("cancel-setup").focus({ preventScroll: true });
+}
+
+function placeSetup() {
+  if (!setupSlot) return;
+  const panel = byId("broadcast-setup");
+  const board = byId("battle").getBoundingClientRect();
+  const chosen = setupTrigger(setupSlot)?.getBoundingClientRect();
+  const visibleTop = Math.max(12, board.top + 12);
+  const top = Math.max(visibleTop, (chosen?.top ?? board.top) - panel.offsetHeight - 14);
+  const visibleBottom = Math.min(document.documentElement.clientHeight - 12, board.bottom - 12);
+  panel.style.insetBlockStart = `${Math.max(12, Math.min(top, visibleBottom - panel.offsetHeight) - board.top)}px`;
+}
+
+function setupTrigger(slot) {
+  return byId("player").querySelector(`[data-action="setup"][data-x="${slot.x}"][data-y="${slot.y}"]`);
 }
 
 function closeSetup(restoreFocus = false) {
   const slot = setupSlot;
   setupSlot = null;
   byId("broadcast-setup").hidden = true;
-  byId("battle").hidden = false;
-  if (restoreFocus && slot) {
-    byId("player").querySelector(`[data-action="setup"][data-x="${slot.x}"][data-y="${slot.y}"]`)?.focus();
+  if (slot) {
+    const trigger = setupTrigger(slot);
+    trigger?.setAttribute("aria-expanded", "false");
+    if (restoreFocus) trigger?.focus();
+    if (tutorial) battleTutorial.highlight();
   }
 }
 
@@ -828,9 +850,13 @@ byId("log-tab").addEventListener("click", () => {
   showTab(true);
   if (tutorial) battleTutorial.sync(match);
 });
+window.addEventListener("resize", placeSetup);
 byId("cancel-setup").addEventListener("click", () => closeSetup(true));
 byId("broadcast-setup").addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closeSetup(true);
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeSetup(true);
+  }
 });
 const cardPreview = byId("card-preview");
 byId("detail").addEventListener("click", (event) => {

@@ -266,3 +266,22 @@
   .tutorial-anatomy {grid-template-columns: minmax(0, 1fr); gap: 12px}
   .tutorial-anatomy img {inline-size: min(186px, 100%); justify-self: center}
 }
+
+.battle-page #battle {position: relative}
+.battle-page .broadcast-setup {
+  position: absolute;
+  z-index: 14;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  inline-size: min(420px, calc(100% - 24px));
+  max-block-size: min(440px, 62dvh);
+  display: flex;
+  flex-direction: column;
+  background: #fcf9ffeb;
+  backdrop-filter: blur(9px);
+  box-shadow: 0 14px 42px #34265346;
+}
+.battle-page .broadcast-setup[hidden] {display: none}
+.battle-page .broadcast-choices {min-height: 0; max-height: none}
+.battle-page .broadcast-setup .tutorial-dialog-note {margin: 8px 12px 0}
+.battle-page [data-action="setup"][aria-expanded="true"] {outline: 2px solid #7544ba; outline-offset: 3px}

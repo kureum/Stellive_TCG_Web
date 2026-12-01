@@ -129,7 +129,7 @@ const battleTutorial = (() => {
     const bottom = Math.max(inset, height - panelHeight - inset);
     const middleX = Math.round((inset + right) / 2);
     const middleY = Math.round((inset + bottom) / 2);
-    const targets = [...document.querySelectorAll("[data-tutorial-target]")].filter((node) => !panel.contains(node))
+    const targets = [...document.querySelectorAll("[data-tutorial-target], #broadcast-setup:not([hidden])")].filter((node) => !panel.contains(node))
       .map((node) => node.getBoundingClientRect())
       .filter((rect) => rect.bottom > 0 && rect.top < height && rect.right > 0 && rect.left < width);
     const positions = [
@@ -151,15 +151,19 @@ const battleTutorial = (() => {
   function highlight() {
     document.querySelectorAll("[data-tutorial-target]").forEach((node) => delete node.dataset.tutorialTarget);
     const modal = document.querySelector("dialog:modal");
-    guide().classList.toggle("behind-dialog", Boolean(modal));
-    if (modal && ["zone", "collab-window"].includes(modal.id)) {
-      let note = modal.querySelector(".tutorial-dialog-note");
+    const picker = document.querySelector("#broadcast-setup:not([hidden])");
+    guide().classList.toggle("behind-dialog", Boolean(modal || picker));
+    const instructionHost = picker ?? modal;
+    if (instructionHost && ["broadcast-setup", "zone", "collab-window"].includes(instructionHost.id)) {
+      let note = instructionHost.querySelector(".tutorial-dialog-note");
       if (!note) {
         note = document.createElement("p");
         note.className = "tutorial-dialog-note";
-        modal.querySelector("header").after(note);
+        instructionHost.querySelector("header").after(note);
       }
-      const message = steps[index].text;
+      const message = picker
+        ? "카드 이름이나 이미지를 누르면 카드 상세를 볼 수 있어요. 준비되면 설치를 눌러 주세요!"
+        : steps[index].text;
       if (note.textContent !== message) note.textContent = message;
     }
     if (!progressing && !waitingForRival) {
