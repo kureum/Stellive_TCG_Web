@@ -117,6 +117,12 @@ const battleTutorial = (() => {
   }
 
   let frame;
+  let manualPosition;
+
+  function setGuidePosition(panel, x, y) {
+    panel.style.setProperty("--tutorial-x", `${x}px`);
+    panel.style.setProperty("--tutorial-y", `${y}px`);
+  }
   function placeGuide() {
     frame = undefined;
     const panel = guide();
@@ -127,6 +133,12 @@ const battleTutorial = (() => {
     const inset = 12;
     const right = Math.max(inset, width - panelWidth - inset);
     const bottom = Math.max(inset, height - panelHeight - inset);
+    if (manualPosition) {
+      const x = Math.max(inset, Math.min(right, manualPosition.x));
+      const y = Math.max(inset, Math.min(bottom, manualPosition.y));
+      setGuidePosition(panel, x, y);
+      return;
+    }
     const middleX = Math.round((inset + right) / 2);
     const middleY = Math.round((inset + bottom) / 2);
     const targets = [...document.querySelectorAll("[data-tutorial-target], #broadcast-setup:not([hidden])")].filter((node) => !panel.contains(node))
@@ -139,9 +151,7 @@ const battleTutorial = (() => {
     const overlap = ([x, y]) => targets.reduce((area, rect) => area +
       Math.max(0, Math.min(x + panelWidth, rect.right + 10) - Math.max(x, rect.left - 10)) *
       Math.max(0, Math.min(y + panelHeight, rect.bottom + 10) - Math.max(y, rect.top - 10)), 0);
-    const [x, y] = positions.reduce((best, point) => overlap(point) < overlap(best) ? point : best);
-    panel.style.setProperty("--tutorial-x", `${x}px`);
-    panel.style.setProperty("--tutorial-y", `${y}px`);
+    setGuidePosition(panel, ...positions.reduce((best, point) => overlap(point) < overlap(best) ? point : best));
   }
 
   function schedulePosition() {
@@ -210,6 +220,7 @@ const battleTutorial = (() => {
   }
 
   function reset() {
+    manualPosition = undefined;
     index = 0;
     progressing = false;
     waitingForRival = false;
@@ -217,10 +228,38 @@ const battleTutorial = (() => {
     document.getElementById("tutorial-next").disabled = false;
   }
 
+  function enableGuideMovement() {
+    const handle = document.getElementById("tutorial-move");
+    let drag;
+    handle.addEventListener("pointerdown", (event) => {
+      if (!event.isPrimary || event.button !== 0) return;
+      const { left, top } = guide().getBoundingClientRect();
+      drag = { id: event.pointerId, offsetX: event.clientX - left, offsetY: event.clientY - top };
+      handle.setPointerCapture(event.pointerId);
+    });
+    handle.addEventListener("pointermove", (event) => {
+      if (drag?.id !== event.pointerId) return;
+      manualPosition = { x: event.clientX - drag.offsetX, y: event.clientY - drag.offsetY };
+      schedulePosition();
+    });
+    handle.addEventListener("lostpointercapture", (event) => {
+      if (drag?.id === event.pointerId) drag = undefined;
+    });
+    handle.addEventListener("keydown", (event) => {
+      const offset = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[event.key];
+      if (!offset) return;
+      event.preventDefault();
+      const { left, top } = guide().getBoundingClientRect();
+      manualPosition = { x: left + offset[0], y: top + offset[1] };
+      schedulePosition();
+    });
+  }
+
   function start(getMatch, render, stopOpponent) {
     document.body.classList.add("tutorial-battle");
     document.getElementById("reset").textContent = "튜토리얼 다시 시작";
     document.title = "Dreamers’ Stage · 튜토리얼";
+    enableGuideMovement();
     window.addEventListener("resize", schedulePosition);
     window.addEventListener("scroll", schedulePosition, { capture: true, passive: true });
     document.querySelectorAll("dialog").forEach((dialog) => dialog.addEventListener("close", highlight));

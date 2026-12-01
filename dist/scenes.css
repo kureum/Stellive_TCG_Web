@@ -285,3 +285,19 @@
 .battle-page .broadcast-choices {min-height: 0; max-height: none}
 .battle-page .broadcast-setup .tutorial-dialog-note {margin: 8px 12px 0}
 .battle-page [data-action="setup"][aria-expanded="true"] {outline: 2px solid #7544ba; outline-offset: 3px}
+
+.tutorial-guide-header {display: flex; justify-content: space-between; align-items: start; gap: 8px}
+#tutorial-move {
+  flex-shrink: 0;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  padding: 4px 8px;
+  border: 1px solid #d7c8ed;
+  border-radius: 6px;
+  color: #533681;
+  background: #f6efff;
+  font-size: .8rem;
+}
+#tutorial-move:active {cursor: grabbing}
