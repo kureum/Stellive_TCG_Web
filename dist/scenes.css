@@ -189,21 +189,38 @@
 }
 
 #tutorial-guide {
-  grid-column: 1 / -1;
+  position: fixed;
+  z-index: 12;
+  inset: var(--tutorial-y, 24vh) auto auto var(--tutorial-x, max(12px, calc(50% - 290px)));
+  box-sizing: border-box;
+  inline-size: min(580px, calc(100% - 24px));
+  block-size: min(380px, calc(100dvh - 24px));
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px 20px;
-  padding: 13px 18px;
-  border: 1px solid #c8b8ec;
-  border-radius: 12px;
-  background: linear-gradient(115deg, #f1eaff, #fff 72%);
-  box-shadow: 0 6px 18px #4840751a;
+  grid-template-rows: auto minmax(0, 1fr) 42px;
+  gap: 8px;
+  padding: 14px 18px;
+  border: 1px solid #cab7eb;
+  border-radius: 14px;
+  background: #fbf7ffbf;
+  box-shadow: 0 14px 44px #34265346;
+  backdrop-filter: blur(8px);
+  color: #2d2246;
+  pointer-events: none;
 }
-#tutorial-guide[hidden], #tutorial-next[hidden], .tutorial-examples[hidden] {display: none}
+#tutorial-guide.behind-dialog {visibility: hidden}
+#tutorial-guide[hidden], #tutorial-next[hidden], .tutorial-examples[hidden], .tutorial-anatomy[hidden] {display: none}
+#tutorial-guide footer {display: flex; justify-content: flex-end; align-items: end}
+#tutorial-next, .tutorial-body.can-scroll {pointer-events: auto}
+.tutorial-body {overflow: auto; scrollbar-width: thin}
 .tutorial-lesson small {color: #634792; font-weight: 800}
-.tutorial-lesson h2 {margin: 2px 0 4px; font-size: 1.14rem}
-.tutorial-lesson p {margin: 0; color: #4d456a; line-height: 1.5}
+.tutorial-lesson h2 {margin: 2px 0 0; font-size: 1.14rem}
+.tutorial-body p {margin: 0 0 7px; color: #4d456a; line-height: 1.45}
+.tutorial-anatomy {display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 12px; align-items: start}
+.tutorial-anatomy img {inline-size: 100%; border-radius: 6px}
+.tutorial-anatomy dl {display: grid; gap: 5px; margin: 0; font-size: .8rem; line-height: 1.33}
+.tutorial-anatomy dt {display: inline; margin-inline-end: .4em; font-weight: 800; color: #533681}
+.tutorial-anatomy dd {display: inline; margin: 0}
+.tutorial-dialog-note {background: #f0e8ff; border-radius: 8px; padding: 8px 12px; color: #46316d; font-size: .86rem; line-height: 1.45}
 .tutorial-examples {
   grid-column: 1 / -1;
   display: flex;
@@ -221,8 +238,9 @@
   box-shadow: 0 0 0 4px #ab70ea40;
 }
 @media (max-width: 540px) {
-  #tutorial-guide {grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px}
-  #tutorial-guide button {justify-self: start}
+  #tutorial-guide {padding: 12px; block-size: min(300px, calc(100dvh - 24px))}
+  .tutorial-anatomy {grid-template-columns: 62px minmax(0, 1fr); gap: 8px}
+  .tutorial-body {font-size: .88rem}
 }
 @media (min-width: 581px) {
   .tutorial-battle #battle {--slot-h: clamp(98px, 12.5vh, 145px)}

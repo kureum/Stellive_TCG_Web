@@ -17,6 +17,53 @@ const battleTutorial = (() => {
   const open = (id) => document.getElementById(id).open;
   const steps = [
     { title: "덱을 이루는 네 가지 카드", text: "아이돌은 팀의 규칙과 시청자 수입을 정합니다. 방송 카드는 출연 자리를 만들고, 캐릭터는 그 자리에서 이동하고 합방합니다. 콘텐츠는 비용을 내고 쓰는 효과 카드입니다.", allow: next, examples: [["IDOL-STL10", "아이돌"], [ids.broadcast, "방송"], [ids.guest, "캐릭터"], [ids.instant, "콘텐츠"]] },
+    {
+      title: "아이돌 카드 읽기",
+      text: "아오쿠모 린을 예로 아이돌이 대전에 정해 주는 항목을 확인하세요.",
+      allow: next,
+      anatomy: ["IDOL-STL10", "아오쿠모 린", [
+        ["방송 슬롯 수", "일반 대전에서 내 방송을 최대 5칸까지 설치할 수 있습니다. 이번 실습에서는 2칸을 사용합니다."],
+        ["기초 시청자", "준비 단계에 기본 5,000명을 얻고, 내가 컨트롤하는 출연 캐릭터마다 이 수치를 기준으로 추가 수입을 계산합니다."],
+        ["매력 속성", "Pure는 덱에 넣을 수 있는 카드의 속성을 판단하는 기준입니다."],
+        ["패시브", "조건이 맞으면 자동 적용됩니다. 린은 자기 방송에서 합방하는 #린의 현재 체력을 합방 텐션에 더합니다."],
+        ["액티브", "효과 사용으로 발동합니다. 린은 시청자 10,000명을 써서 턴당 한 번 아군 캐릭터의 체력을 완전히 회복합니다."],
+      ]],
+    },
+    {
+      title: "방송 카드 읽기",
+      text: "방송은 캐릭터가 출연하고 이동할 자리를 만듭니다.",
+      allow: next,
+      anatomy: ["BRST-STL004", "생존게임", [
+        ["카드명", "설치할 방송의 이름입니다. 같은 방송도 덱 제한 안에서 여러 장 넣을 수 있습니다."],
+        ["시청자 보정", "생존게임은 해당 출연 캐릭터의 준비 단계 수입에 2,000명을 더합니다."],
+        ["상시 효과", "생존게임 위에 있는 캐릭터의 체력이 1 줄어듭니다. 적용 조건은 방송마다 다릅니다."],
+        ["해시태그", "다른 효과가 방송 종류를 확인할 때 참조하는 표시입니다."],
+      ]],
+    },
+    {
+      title: "캐릭터 카드 읽기",
+      text: "아오쿠모 사카밤바스피스 린은 곧 손패에서 직접 출연시킬 카드입니다.",
+      allow: next,
+      anatomy: [ids.guest, "아오쿠모 사카밤바스피스 린", [
+        ["출연 코스트", "앞면이나 플립 출연에 시청자 5,000명을 씁니다."],
+        ["합방 텐션", "기본 3입니다. 합방에서 상대에게 줄 피해를 정합니다."],
+        ["체력", "기본 최대 체력은 6입니다. 피해를 받아 체력이 0이 되면 일반적으로 퇴장합니다."],
+        ["효과와 발동 비용", "출연·상시·액티브·휴식 등 적용 시점을 확인하세요. 이 린의 액티브는 시청자 5,000명을 사용합니다."],
+        ["속성과 해시태그", "속성은 덱 편성에, #린 같은 해시태그는 효과 대상 판정에 쓰입니다."],
+      ]],
+    },
+    {
+      title: "콘텐츠 카드 읽기",
+      text: "콘텐츠는 카드마다 사용할 수 있는 때와 처리 후 놓이는 곳이 다릅니다.",
+      allow: next,
+      anatomy: [ids.instant, "뇨오오오", [
+        ["종류와 타이밍", "즉시형·지속형은 내 행동권에 사용합니다. 합방형은 카드에 적힌 합방 전이나 후에 발동합니다."],
+        ["사용 코스트", "뇨오오오는 시청자 3,000명을 내고 사용합니다."],
+        ["효과와 처리 순서", "뇨오오오는 두 장을 먼저 뽑고, 그 뒤 손패 두 장을 골라 휴식 존으로 보냅니다."],
+        ["효과 처리 후", "즉시형과 합방형은 사용한 뒤 휴식 존으로 갑니다. 지속형은 방송에 설치됩니다."],
+        ["속성과 해시태그", "덱 편성이나 다른 카드가 검색할 수 있는 대상을 판단할 때 쓰입니다."],
+      ]],
+    },
     { title: "중앙에 첫 방송 설치", text: "첫 방송은 내 앞줄 중앙에 설치합니다. 중앙의 방송 설치를 누르고 저스트 채팅을 설치하세요.", allow: [action("setup", 2), '[data-install-card]', '[data-broadcast-preview]'], done: (m) => m.installed("player") === 1 },
     { title: "옆 슬롯에 방송 확장", text: "다음 방송은 설치한 방송에 상하좌우로 인접해야 합니다. 왼쪽 앞줄에 저스트 채팅을 설치하세요. 이 연습에서는 양쪽이 방송을 두 장씩 설치합니다.", allow: [action("setup", 1), '[data-install-card]', '[data-broadcast-preview]'], done: (m) => m.phase === "main" },
     { title: "손패에서 뒷면 출연", text: "아오쿠모 사카밤바스피스 린을 선택하고 카드 상세의 뒷면 출연을 누르세요. 왼쪽에 출연합니다. 뒷면 출연은 턴마다 한 번, 출연 코스트가 10,000 미만인 캐릭터에만 할 수 있으며 시청자를 쓰지 않습니다.", allow: [hand(ids.guest), '[data-appearance-mode="back"]', action("face-down", 1)], done: (m) => Boolean(m.slot("enemy", 2, 2).guest) },
@@ -69,12 +116,58 @@ const battleTutorial = (() => {
     return match.finishAction("enemy");
   }
 
+  let frame;
+  function placeGuide() {
+    frame = undefined;
+    const panel = guide();
+    if (panel.hidden || panel.classList.contains("behind-dialog")) return;
+    const { clientWidth: width, clientHeight: height } = document.documentElement;
+    const { width: panelWidth, height: panelHeight } = panel.getBoundingClientRect();
+    if (!panelWidth) return;
+    const inset = 12;
+    const right = Math.max(inset, width - panelWidth - inset);
+    const bottom = Math.max(inset, height - panelHeight - inset);
+    const middleX = Math.round((inset + right) / 2);
+    const middleY = Math.round((inset + bottom) / 2);
+    const targets = [...document.querySelectorAll("[data-tutorial-target]")].filter((node) => !panel.contains(node))
+      .map((node) => node.getBoundingClientRect())
+      .filter((rect) => rect.bottom > 0 && rect.top < height && rect.right > 0 && rect.left < width);
+    const positions = [
+      [middleX, middleY], [inset, middleY], [right, middleY],
+      [middleX, inset], [middleX, bottom], [inset, inset], [right, inset], [inset, bottom], [right, bottom],
+    ];
+    const overlap = ([x, y]) => targets.reduce((area, rect) => area +
+      Math.max(0, Math.min(x + panelWidth, rect.right + 10) - Math.max(x, rect.left - 10)) *
+      Math.max(0, Math.min(y + panelHeight, rect.bottom + 10) - Math.max(y, rect.top - 10)), 0);
+    const [x, y] = positions.reduce((best, point) => overlap(point) < overlap(best) ? point : best);
+    panel.style.setProperty("--tutorial-x", `${x}px`);
+    panel.style.setProperty("--tutorial-y", `${y}px`);
+  }
+
+  function schedulePosition() {
+    if (frame === undefined) frame = requestAnimationFrame(placeGuide);
+  }
+
   function highlight() {
     document.querySelectorAll("[data-tutorial-target]").forEach((node) => delete node.dataset.tutorialTarget);
-    if (progressing || waitingForRival) return;
-    document.querySelectorAll(selectors()).forEach((node) => {
-      if (!node.disabled && !node.closest("[hidden]")) node.dataset.tutorialTarget = "";
-    });
+    const modal = document.querySelector("dialog:modal");
+    guide().classList.toggle("behind-dialog", Boolean(modal));
+    if (modal && ["zone", "collab-window"].includes(modal.id)) {
+      let note = modal.querySelector(".tutorial-dialog-note");
+      if (!note) {
+        note = document.createElement("p");
+        note.className = "tutorial-dialog-note";
+        modal.querySelector("header").after(note);
+      }
+      const message = steps[index].text;
+      if (note.textContent !== message) note.textContent = message;
+    }
+    if (!progressing && !waitingForRival) {
+      document.querySelectorAll(selectors()).forEach((node) => {
+        if (!node.disabled && !node.closest("[hidden]")) node.dataset.tutorialTarget = "";
+      });
+    }
+    schedulePosition();
   }
 
   function sync(match) {
@@ -88,6 +181,19 @@ const battleTutorial = (() => {
       guide().querySelector("small").textContent = `튜토리얼 · ${index + 1} / ${steps.length}`;
       guide().querySelector("h2").textContent = step.title;
       guide().querySelector("p").textContent = step.text;
+      const body = guide().querySelector(".tutorial-body");
+      body.scrollTop = 0;
+      body.classList.toggle("can-scroll", Boolean(step.anatomy));
+      body.tabIndex = step.anatomy ? 0 : -1;
+      const anatomy = body.querySelector(".tutorial-anatomy");
+      anatomy.hidden = !step.anatomy;
+      if (step.anatomy) {
+        const [id, name, parts] = step.anatomy;
+        anatomy.querySelector("img").src = `../assets/${id}.webp`;
+        anatomy.querySelector("img").alt = name;
+        anatomy.querySelector("dl").innerHTML = parts.map(([part, description]) =>
+          `<div><dt>${part}</dt><dd>${description}</dd></div>`).join("");
+      }
       const examples = guide().querySelector("ul");
       examples.hidden = !step.examples;
       examples.innerHTML = step.examples?.map(([id, label]) =>
@@ -111,6 +217,10 @@ const battleTutorial = (() => {
     document.body.classList.add("tutorial-battle");
     document.getElementById("reset").textContent = "튜토리얼 다시 시작";
     document.title = "Dreamers’ Stage · 튜토리얼";
+    window.addEventListener("resize", schedulePosition);
+    window.addEventListener("scroll", schedulePosition, { capture: true, passive: true });
+    document.querySelectorAll("dialog").forEach((dialog) => dialog.addEventListener("close", highlight));
+    document.addEventListener("click", () => queueMicrotask(highlight));
     const controls = '[data-action], [data-install-card], [data-use-detail], [data-appearance-mode], [data-confirm-content], [data-content-choice], [data-effect-slot], [data-post-collab], #end, #close-collab, #log-tab, [data-zone], #hand [data-card], [data-slot-side]';
     document.addEventListener("click", (event) => {
       const node = event.target.closest(controls);
