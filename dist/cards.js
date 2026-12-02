@@ -1298,8 +1298,10 @@ const catalog = {
           "id": "ct1",
           "timing": "Content",
           "description": "자신 방송에 출연 중인 상대 캐릭터 카드 한 장을 대상으로 발동할 수 있습니다. 이번 턴 동안, 그 카드의 컨트롤을 얻습니다.",
-          "ref": "",
-          "params": {}
+          "ref": "content.takeControlOnOwnBroadcast",
+          "params": {
+            "durationTurns": 1
+          }
         }
       ]
     }

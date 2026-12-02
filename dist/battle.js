@@ -500,7 +500,9 @@ function useDetail() {
     const lock = ref === "content.lockBroadcastIdNoMoveNoKOUntilNextEnd";
     const silence = ref === "content.silenceCharacterCollabThisTurn";
     const compass = ref === "content.moveOwnCharToEmptyOrBattleIfTagged";
-    if (card.contentType === "Lasting" || forcedFlip || silence || compass) {
+    if (ref === "content.takeControlOnOwnBroadcast") {
+      target = { type: "content", index: source.index, hint: "내 방송에 출연 중인 상대 캐릭터를 선택하세요." };
+    } else if (card.contentType === "Lasting" || forcedFlip || silence || compass) {
       target = { type: "content", index: source.index, hint: forcedFlip
         ? "상대가 컨트롤하는 뒷면 캐릭터를 선택하세요." : lock ? "잠글 방송 슬롯을 선택하세요." : silence ? "합방 전후 효과를 제한할 앞면 캐릭터를 선택하세요." : compass ? "이동할 내 앞면 캐릭터를 선택하세요." : "설치할 내 방송 슬롯을 선택하세요." };
     } else {

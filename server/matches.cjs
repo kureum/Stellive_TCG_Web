@@ -153,7 +153,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
         contentChoice: ownChoice,
         contentActions: slots.length ? own.hand.flatMap((card, index) => {
           if (card.kind !== "Content") return [];
-          const targeted = card.contentType === "Lasting" || ["content.forceOpponentFlipOrSack", "content.silenceCharacterCollabThisTurn", "content.moveOwnCharToEmptyOrBattleIfTagged"].includes(card.effects?.[0]?.ref);
+          const targeted = card.contentType === "Lasting" || ["content.takeControlOnOwnBroadcast", "content.forceOpponentFlipOrSack", "content.silenceCharacterCollabThisTurn", "content.moveOwnCharToEmptyOrBattleIfTagged"].includes(card.effects?.[0]?.ref);
           const targets = targeted ? slots : [null];
           return targets.flatMap((target) => match.contentError(seat.side, index, target?.slot)
             ? [] : [{ cardInstanceId: card.instanceId, slotId: target?.id ?? null }]);
@@ -308,7 +308,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
       const index = own.hand.findIndex((card) => card.instanceId === cardInstanceId);
       const card = own.hand[index];
       const ref = card?.effects?.[0]?.ref;
-      const anyPlatform = ["content.forceOpponentFlipOrSack", "content.lockBroadcastIdNoMoveNoKOUntilNextEnd", "content.silenceCharacterCollabThisTurn", "content.moveOwnCharToEmptyOrBattleIfTagged"].includes(ref);
+      const anyPlatform = ["content.takeControlOnOwnBroadcast", "content.forceOpponentFlipOrSack", "content.lockBroadcastIdNoMoveNoKOUntilNextEnd", "content.silenceCharacterCollabThisTurn", "content.moveOwnCharToEmptyOrBattleIfTagged"].includes(ref);
       const target = anyPlatform ? board(room).find(({ id }) => id === targetId)?.slot : slot;
       const needsSlot = anyPlatform || card?.contentType === "Lasting";
       if (needsSlot ? !target : targetId !== undefined) fail(422, "illegal_content_target");

@@ -284,7 +284,7 @@ class BroadcastMatch {
     const { card, side } = slot.guest;
     const effects = this.fieldCharacterEffects(slot, "Rest");
     const player = this.players[side];
-    player.rest.push(card);
+    this.players[slot.guest.controlReturn?.side ?? side].rest.push(card);
     slot.guest = null;
     const gain = this.effect(card, "character.rest.gainViewers").amount ?? 0;
     const loss = -Math.abs(this.effect(card, "character.rest.loseViewers").amount ?? 0);
@@ -521,6 +521,10 @@ class BroadcastMatch {
     if (ref === "content.silenceCharacterCollabThisTurn") {
       return this.allSlots().includes(slot) && slot.guest && !slot.guest.faceDown ? "" : "앞면 캐릭터를 선택하세요.";
     }
+    if (ref === "content.takeControlOnOwnBroadcast") {
+      return player.slots.includes(slot) && slot.broadcast && slot.guest?.side === this.opponent(side)
+        ? "" : "내 방송에 출연 중인 상대 캐릭터를 선택하세요.";
+    }
     if (ref === "content.forceOpponentFlipOrSack") {
       const opponent = this.opponent(side);
       return this.allSlots().includes(slot) && slot.guest?.side === opponent && slot.guest.faceDown
@@ -560,6 +564,12 @@ class BroadcastMatch {
       } else if (ref === "content.silenceCharacterCollabThisTurn") {
         slot.guest.collabSilencedTurn = this.turn;
         this.log.unshift(`‘${slot.guest.card.name}’ · 이번 턴 합방 전후 효과 제한.`);
+      } else if (ref === "content.takeControlOnOwnBroadcast") {
+        const guest = slot.guest;
+        const duration = this.effect(card, ref).durationTurns ?? 1;
+        guest.controlReturn = { side: guest.controlReturn?.side ?? guest.side, turn: this.turn + duration - 1 };
+        guest.side = side;
+        this.log.unshift(`${guest.faceDown ? "뒷면 캐릭터" : "‘" + guest.card.name + "’"}의 컨트롤을 얻었습니다.`);
       } else if (ref === "content.forceOpponentFlipOrSack") {
         const opponent = this.opponent(side);
         const cost = slot.guest.card.appearCost * 2;
@@ -1055,6 +1065,11 @@ class BroadcastMatch {
       for (const slot of this.allSlots()) {
         if (slot.broadcastLockUntil !== this.turn || !slot.content) continue;
         this.removeContent(slot);
+      }
+      for (const { guest } of this.allSlots()) {
+        if (guest?.controlReturn?.turn !== this.turn) continue;
+        guest.side = guest.controlReturn.side;
+        delete guest.controlReturn;
       }
       this.turn++;
       this.passes = 0;

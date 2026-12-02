@@ -930,3 +930,71 @@ test("Gao affects the broadcast owner while Bunny inversion includes the adjacen
   match.players.enemy.negativeInvert = { tag: "#뿡댕이", turn: match.turn };
   assert.equal(match.tension(target), base + 1);
 });
+
+test("Maid My Way transfers control on the caster's broadcast and restores it at turn end", async (t) => {
+  const { root, call } = await connect(t);
+  const a = await call(root, { data: { deck: openingDeck("IDOL-STL10", ["CNTS-STR017"]) }, status: 201 });
+  const path = root + "/" + a.state.matchId;
+  const b = await call(path + "/join", { data: { deck: openingDeck("IDOL-STL10", ["CHTR-PST005"]) } });
+  const seats = { [a.state.selfId]: a, [b.state.selfId]: b };
+  const get = (seat) => call(path, { token: seat.token });
+  let state = b.state;
+  async function act(seat, type, fields = {}, status = 200) {
+    const result = await call(path + "/actions", { token: seat.token, data: { requestId: randomUUID(), version: state.version, type, ...fields }, status });
+    if (status === 200) state = result.state;
+  }
+  while (state.phase === "setup") {
+    const seat = seats[state.actorId];
+    const { private: own } = await get(seat);
+    await act(seat, "installBroadcast", { cardInstanceId: own.broadcasts[0].instanceId, slotId: own.installationSlots[0] });
+  }
+  const pass = () => act(seats[state.actorId], "finishAction");
+  while (state.turn < 4) await pass();
+  const participant = (snapshot, seat) => snapshot.participants.find(({ id }) => id === seat.state.selfId);
+  const center = (snapshot, seat) => participant(snapshot, seat).slots.find(({ x, y }) => x === 2 && y === 2);
+  state = await get(b);
+  const character = state.private.hand.find(({ cardId }) => cardId === "CHTR-PST005");
+  const rivalSlot = center(state, b).id;
+  const ownSlot = center(state, a).id;
+  await act(b, "appearFaceUp", { cardInstanceId: character.instanceId, slotId: rivalSlot });
+  state = await get(a);
+  const cardInstanceId = state.private.hand.find(({ cardId }) => cardId === "CNTS-STR017").instanceId;
+  assert.ok(!state.private.contentActions.some((action) => action.cardInstanceId === cardInstanceId));
+  await act(a, "useContent", { cardInstanceId, slotId: rivalSlot }, 422);
+  while (state.turn < 5) await pass();
+  await act(b, "move", { sourceSlotId: rivalSlot, slotId: ownSlot });
+  state = await get(a);
+  const viewers = participant(state, a).viewers;
+  const before = center(state, a).character;
+  assert.deepEqual(state.private.contentActions.filter((action) => action.cardInstanceId === cardInstanceId), [{ cardInstanceId, slotId: ownSlot }]);
+  await act(a, "useContent", { cardInstanceId, slotId: ownSlot });
+  for (const seat of [a, b]) {
+    const snapshot = await get(seat);
+    assert.deepEqual(center(snapshot, a).character, { ...before, controllerId: a.state.selfId });
+    assert.equal(participant(snapshot, a).viewers, viewers - 8000);
+    assert.ok(participant(snapshot, a).rest.some((card) => card.instanceId === cardInstanceId));
+  }
+  while (state.turn < 6) await pass();
+  assert.deepEqual(center(await get(a), a).character, before);
+  assert.deepEqual(center(await get(b), a).character, before);
+});
+
+test("A character retired under temporary control returns to its owner's rest zone", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const decks = rules.inspect(deck("IDOL-STL10"), cards).groups;
+  const match = new BroadcastMatch(decks, decks, () => 0);
+  match.phase = "main";
+  match.players.player.viewers = 8000;
+  match.players.player.hand = [cards.get("CNTS-STR017")];
+  const target = match.slot("player", 2, 2);
+  target.broadcast = cards.get("BRST-STL001");
+  const character = cards.get("CHTR-PST005");
+  target.guest = { card: character, side: "enemy", faceDown: true };
+  assert.equal(match.useContent("player", 0, target), true);
+  assert.equal(target.guest.side, "player");
+  assert.equal(target.guest.faceDown, true);
+  match.retire(target);
+  assert.ok(match.players.enemy.rest.includes(character));
+  assert.ok(!match.players.player.rest.includes(character));
+});

@@ -58,3 +58,7 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `idol.passive.collabTensionByCurrentHpForTag` | Passive | IDOL-STL10 | IncludedInHostCalculation / E | INTEGRATED (로컬) |
 
 [전체 카드 점검](CARD_EFFECT_AUDIT.md) · [현재 단계](DEVELOPMENT_STATUS.md) · [효과 처리 설계](EFFECT_SYSTEM.md) · [확인 사항](GAME_RULES.md)
+
+| 효과 참조 | 타이밍 | 카드 | 입출력 및 검증 |
+| --- | --- | --- | --- |
+| `content.takeControlOnOwnBroadcast` | Content | CNTS-STR017 | 내 방송의 상대 컨트롤 캐릭터 슬롯 입력. 시청자 8,000 지불, 같은 카드 인스턴스의 컨트롤러 변경, 턴 종료 전 복귀. 두 HTTP 참가자와 임시 컨트롤 중 퇴장 검증. |
