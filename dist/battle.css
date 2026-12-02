@@ -237,3 +237,8 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
 .collab-stage:has(.collab-hit) .collab-impact{animation:collab-value .45s ease both}
 .collab-effect-card[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){.collab-stage:has(.collab-hit) .collab-impact{animation:none}}
+
+#hand-reveal{max-width:min(90vw,350px)}
+#hand-reveal figure{text-align:center;margin:16px 0}
+#hand-reveal img{display:block;width:min(100%,190px);max-height:50vh;object-fit:contain;margin:0 auto 8px;border-radius:8px}
+#hand-reveal form{text-align:right}

@@ -147,6 +147,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
       participants, lastMove: room.lastMove ?? null, lastCollab: room.lastCollab ?? null,
       selectionPlayerId: room.seats.find((candidate) => candidate.side === selectionSide)?.id ?? null,
       lastReaction: room.lastReaction ?? null,
+      handReveal: room.handReveal?.playerId === seat.id ? room.handReveal : null,
       publicReveal: room.publicReveal ? { ...room.publicReveal, pending: Boolean(choice?.publicReveal) } : null,
       contentSelectionPlayerId: choice ? participantId(choice.side) : null,
       private: {
@@ -280,6 +281,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
     }
     const previousCollab = match.afterCollab;
     const previousReaction = match.lastReaction;
+    const previousHandReveal = match.handReveal;
     const previousReveal = match.publicReveal;
     const own = match.players[seat.side];
     const slot = own.slots.find((candidate) => slotId(seat, candidate) === targetId);
@@ -366,6 +368,9 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
     if (match.publicReveal !== previousReveal) {
       room.publicReveal = { version: room.version + 1, cards: match.publicReveal.cards.map(({ id }) => id),
         playerId: seat.id };
+    }
+    if (match.handReveal !== previousHandReveal) {
+      room.handReveal = { version: room.version + 1, playerId: seat.id, cardId: match.handReveal.cardId };
     }
     if (match.lastReaction !== previousReaction) {
       const { card, kind, outcome } = match.lastReaction;

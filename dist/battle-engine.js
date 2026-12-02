@@ -15,6 +15,7 @@ class BroadcastMatch {
     this.afterCollab = null;
     this.contentChoice = null;
     this.lastReaction = null;
+    this.handReveal = null;
     this.publicReveal = null;
     this.tiebreak = false;
     this.log = ["양쪽이 시작 손패를 5장씩 뽑았습니다. 방송 카드를 설치하세요."];
@@ -579,6 +580,7 @@ class BroadcastMatch {
         const opponent = this.opponent(side);
         const rival = this.players[opponent];
         const selected = rival.hand[Math.floor(this.random() * rival.hand.length)];
+        this.handReveal = { side, cardId: selected.id };
         this.lastReaction = { kind: "forcedSummon", card: selected, outcome: "revealed" };
         if (selected.kind === "Character") {
           const slots = rival.slots.filter((candidate) => candidate.broadcast && !candidate.guest);

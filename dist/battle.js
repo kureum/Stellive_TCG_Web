@@ -782,7 +782,23 @@ function finishCollab() {
   if (match.contentChoice) updateContentChoice();
 }
 
+let shownLocalHandReveal;
+
+function showHandReveal(cardId) {
+  const card = cards.get(cardId);
+  if (!card) return;
+  const dialog = byId("hand-reveal");
+  byId("hand-reveal-art").src = art(card.id);
+  byId("hand-reveal-name").textContent = card.name;
+  if (!dialog.open) dialog.showModal();
+}
+
 function completeLocalAction() {
+  const revealed = match.handReveal;
+  if (revealed?.side === "player" && revealed !== shownLocalHandReveal) {
+    shownLocalHandReveal = revealed;
+    showHandReveal(revealed.cardId);
+  }
   let completed = match.completeAction();
   while (match.contentChoice?.side === "enemy" && ["search", "preCollab", "peek", "peekOrder"].includes(match.contentChoice.kind)) {
     if (["preCollab", "peek"].includes(match.contentChoice.kind)) match.finishContentChoice("enemy");
@@ -1153,6 +1169,11 @@ function applyOnline(next) {
   } else if (byId("collab-window").open) {
     if (next.lastCollab?.timeline) void advanceCollabPlayback(next.lastCollab.timeline);
     drawCollabFollowup();
+  }
+  const handReveal = next.handReveal;
+  if (next.phase !== "finished" && handReveal && handReveal.version !== previous?.handReveal?.version &&
+      (previous || (next.contentSelectionPlayerId && next.lastReaction?.kind === "forcedSummon" && next.lastReaction.outcome === "revealed"))) {
+    showHandReveal(handReveal.cardId);
   }
 }
 

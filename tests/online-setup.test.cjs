@@ -998,3 +998,37 @@ test("A character retired under temporary control returns to its owner's rest zo
   assert.ok(match.players.enemy.rest.includes(character));
   assert.ok(!match.players.player.rest.includes(character));
 });
+
+test("Kumorin gives its caster the one randomly revealed card, with no other hand identities", async (t) => {
+  const { root, call } = await connect(t);
+  const a = await call(root, { data: { deck: openingDeck("IDOL-STL10", ["CNTS-STR011"]) }, status: 201 });
+  const path = root + "/" + a.state.matchId;
+  const b = await call(path + "/join", { data: { deck: deck("IDOL-STL04") } });
+  const seats = { [a.state.selfId]: a, [b.state.selfId]: b };
+  const get = (seat) => call(path, { token: seat.token });
+  let state = b.state;
+  async function act(seat, type, fields = {}) {
+    const result = await call(path + "/actions", { token: seat.token, data: { requestId: randomUUID(), version: state.version, type, ...fields } });
+    state = result.state;
+  }
+  while (state.phase === "setup") {
+    const seat = seats[state.actorId];
+    const { private: own } = await get(seat);
+    await act(seat, "installBroadcast", { cardInstanceId: own.broadcasts[0].instanceId, slotId: own.installationSlots[0] });
+  }
+  while (state.turn < 4 || state.actorId !== a.state.selfId) await act(seats[state.actorId], "finishAction");
+  const rivalHand = (await get(b)).private.hand;
+  const selected = rivalHand.at(-1);
+  state = await get(a);
+  const kumorin = state.private.hand.find(({ cardId }) => cardId === "CNTS-STR011");
+  await act(a, "useContent", { cardInstanceId: kumorin.instanceId });
+  const reveal = state.handReveal;
+  assert.deepEqual(reveal, { version: state.version, playerId: a.state.selfId, cardId: selected.cardId });
+  assert.equal((await get(b)).handReveal, null);
+  assert.ok(rivalHand.every(({ instanceId }) => !JSON.stringify(state.private).includes(instanceId)));
+  if (state.contentSelectionPlayerId) {
+    const defender = await get(b);
+    await act(b, "acceptReaction", { slotId: defender.private.contentChoice.slots[0].id });
+    assert.deepEqual((await get(a)).handReveal, reveal);
+  }
+});
