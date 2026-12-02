@@ -22,11 +22,12 @@ const battleTutorial = (() => {
       text: "아이돌 카드는 대전에서 많은 요소를 결정해요! 린과 함께 어떤 요소들이 있는지 알아볼까요?",
       allow: next,
       anatomy: ["IDOL-STL10", "아오쿠모 린", [
-        ["방송 슬롯 수", "아이돌마다 내 방송 플랫폼에 설치할 수 있는 방송 카드의 최대 수가 정해져 있어요.", "아오쿠모 린은 최대 5칸을 설치할 수 있어요. 이번 실습에서는 2칸을 사용해요."],
-        ["기초 시청자", "준비 단계의 기본 수입입니다. 내가 컨트롤하는 출연 캐릭터의 추가 수입을 계산할 때도 이 수치를 기준으로 삼아요.", "아오쿠모 린의 기초 시청자는 5,000명이에요."],
-        ["매력 속성", "아이돌의 매력 속성은 덱에 편성할 수 있는 카드의 속성을 판단하는 기준이에요.", "아오쿠모 린의 매력 속성은 Pure예요."],
-        ["패시브", "조건이 맞을 때 자동으로 적용되는 효과예요.", "아오쿠모 린은 자기 방송에서 합방하는 #린 캐릭터의 현재 체력을 합방 텐션에 더해요."],
-        ["액티브", "내 행동권에 효과 사용을 눌러 발동해요. 비용과 횟수 제한은 카드마다 달라요.", "아오쿠모 린은 턴당 한 번, 시청자 10,000명을 써서 아군 캐릭터의 체력을 완전히 회복해요."],
+        ["방송 슬롯 수", [28, 7], "아이돌마다 내 방송 플랫폼에 설치할 수 있는 방송 카드의 최대 수가 정해져 있어요.", "아오쿠모 린은 최대 5칸을 설치할 수 있어요. 이번 실습에서는 2칸을 사용해요."],
+        ["기초 시청자", [28, 15], "준비 단계의 기본 수입입니다. 내가 컨트롤하는 출연 캐릭터의 추가 수입을 계산할 때도 이 수치를 기준으로 삼아요.", "아오쿠모 린의 기초 시청자는 5,000명이에요."],
+        ["매력 속성", [91, 6], "아이돌의 매력 속성은 덱에 편성할 수 있는 카드의 속성을 판단하는 기준이에요.", "아오쿠모 린의 매력 속성은 Pure예요."],
+        ["해시태그", [18, 27], "카드에 붙은 #표시예요. 효과가 특정 태그를 지정하면 그 태그가 있는 카드가 조건을 만족해요.", "아오쿠모 린에는 #린, #클리셰, #접대가 붙어 있어요."],
+        ["패시브", [27, 88], "조건이 맞을 때 자동으로 적용되는 효과예요.", "아오쿠모 린은 자기 방송에서 합방하는 #린 캐릭터의 현재 체력을 합방 텐션에 더해요."],
+        ["액티브", [27, 74], "내 행동권에 효과 사용을 눌러 발동해요. 비용과 횟수 제한은 카드마다 달라요.", "아오쿠모 린은 턴당 한 번, 시청자 10,000명을 써서 아군 캐릭터의 체력을 완전히 회복해요."],
       ]],
     },
     {
@@ -34,10 +35,10 @@ const battleTutorial = (() => {
       text: "캐릭터가 출연하려면 방송이 필요해요! 생존게임 카드를 보면서 방송마다 어떤 차이가 있는지 살펴봐요.",
       allow: next,
       anatomy: ["BRST-STL004", "생존게임", [
-        ["카드명", "어떤 방송을 설치하는지 나타내요. 같은 이름의 카드도 덱 제한 안에서 여러 장 넣을 수 있어요.", "이 카드의 이름은 생존게임이에요."],
-        ["시청자 보정", "해당 방송에서 출연 중인 캐릭터의 준비 단계 수입에 적용돼요.", "생존게임의 시청자 보정은 +2,000명이에요."],
-        ["상시 효과", "방송에 명시된 조건이 충족되는 동안 자동으로 적용돼요.", "생존게임에 출연 중인 캐릭터는 체력이 1 줄어요."],
-        ["해시태그", "다른 카드가 특정 방송을 찾거나 대상으로 삼을 때 확인하는 표시예요.", "생존게임에는 해시태그가 지정되어 있지 않습니다."],
+        ["카드명", [75, 77], "어떤 방송을 설치하는지 나타내요. 같은 이름의 카드도 덱 제한 안에서 여러 장 넣을 수 있어요.", "이 카드의 이름은 생존게임이에요."],
+        ["시청자 보정", [35, 90], "해당 방송에서 출연 중인 캐릭터의 준비 단계 수입에 적용돼요.", "생존게임의 시청자 보정은 +2,000명이에요."],
+        ["상시 효과", [29, 85], "방송에 명시된 조건이 충족되는 동안 자동으로 적용돼요.", "생존게임에 출연 중인 캐릭터는 체력이 1 줄어요."],
+        ["해시태그", null, "다른 카드가 특정 방송을 찾거나 대상으로 삼을 때 확인하는 표시예요.", "생존게임에는 해시태그가 지정되어 있지 않습니다."],
       ]],
     },
     {
@@ -45,11 +46,12 @@ const battleTutorial = (() => {
       text: "곧 손패에서 직접 출연시킬 아오쿠모 사카밤바스피스 린이에요! 이 카드로 코스트, 텐션, 체력을 읽어 볼까요?",
       allow: next,
       anatomy: [ids.guest, "아오쿠모 사카밤바스피스 린", [
-        ["출연 코스트", "앞면 출연이나 플립 출연에 지불하는 시청자 수예요.", "아오쿠모 사카밤바스피스 린의 출연 코스트는 5,000명이에요."],
-        ["합방 텐션", "합방에서 상대 캐릭터에게 주는 피해의 기준이에요.", "이 캐릭터의 기본 합방 텐션은 3이에요."],
-        ["체력", "캐릭터가 피해를 버틸 수 있는 수치예요. 체력이 0이 되면 일반적으로 퇴장해요.", "이 캐릭터의 기본 최대 체력은 6이에요."],
-        ["효과와 발동 비용", "효과는 출연·상시·액티브·휴식 등 카드에 적힌 시점에 적용돼요. 액티브는 발동 비용도 확인해요.", "이 캐릭터의 액티브는 시청자 5,000명을 써서 인접한 상대 캐릭터의 합방 텐션을 낮춰요."],
-        ["속성과 해시태그", "매력 속성은 덱 편성에, 해시태그는 효과의 대상이나 조건을 판단할 때 쓰여요.", "이 캐릭터의 #린 태그는 #린을 지정하는 효과의 조건에 해당해요."],
+        ["출연 코스트", [8, 53], "앞면 출연이나 플립 출연에 지불하는 시청자 수예요.", "아오쿠모 사카밤바스피스 린의 출연 코스트는 5,000명이에요."],
+        ["합방 텐션", [11, 6], "합방에서 상대 캐릭터에게 주는 피해의 기준이에요.", "이 캐릭터의 기본 합방 텐션은 3이에요."],
+        ["체력", [11, 15], "캐릭터가 피해를 버틸 수 있는 수치예요. 체력이 0이 되면 일반적으로 퇴장해요.", "이 캐릭터의 기본 최대 체력은 6이에요."],
+        ["효과와 발동 비용", [44, 81], "효과는 출연·상시·액티브·휴식 등 카드에 적힌 시점에 적용돼요. 액티브는 발동 비용도 확인해요.", "이 캐릭터의 액티브는 시청자 5,000명을 써서 인접한 상대 캐릭터의 합방 텐션을 낮춰요."],
+        ["매력 속성", [91, 6], "아이돌과 호환되는 매력 속성의 카드를 덱에 넣을 수 있어요.", "이 카드의 매력 속성은 Pure예요."],
+        ["해시태그", [19, 27], "캐릭터의 #표시는 효과의 대상이나 조건을 판단할 때 쓰여요.", "이 캐릭터의 #린 태그는 #린을 지정하는 효과의 조건에 해당해요."],
       ]],
     },
     {
@@ -57,11 +59,12 @@ const battleTutorial = (() => {
       text: "콘텐츠는 언제 쓰고 어디에 놓는지가 종류마다 달라요. 뇨오오오를 보면서 카드 한 장을 어떻게 읽는지 알아봐요!",
       allow: next,
       anatomy: [ids.instant, "뇨오오오", [
-        ["종류와 타이밍", "즉시형과 지속형은 내 행동권에 써요. 합방형은 카드에 명시된 합방 전후에 써요.", "뇨오오오는 즉시형 콘텐츠예요."],
-        ["사용 코스트", "콘텐츠를 발동하기 위해 지불하는 시청자 수예요.", "뇨오오오의 사용 코스트는 3,000명이에요."],
-        ["효과와 처리 순서", "카드 설명에 적힌 순서대로 효과를 처리해요.", "뇨오오오는 두 장을 먼저 뽑은 뒤, 손패에서 두 장을 골라 휴식 존으로 보내요."],
-        ["효과 처리 후", "즉시형과 합방형은 사용 후 휴식 존으로 가요. 지속형은 방송에 설치돼요.", "뇨오오오는 효과 처리가 끝나면 휴식 존에 놓여요."],
-        ["속성과 해시태그", "매력 속성은 덱 편성에, 해시태그는 다른 효과의 검색 대상이나 조건 판정에 쓰여요.", "뇨오오오의 #말버릇 태그는 #말버릇 콘텐츠를 찾는 효과에 쓰여요."],
+        ["종류와 타이밍", [26, 80], "즉시형과 지속형은 내 행동권에 써요. 합방형은 카드에 명시된 합방 전후에 써요.", "뇨오오오는 즉시형 콘텐츠예요."],
+        ["사용 코스트", [8, 57], "콘텐츠를 발동하기 위해 지불하는 시청자 수예요.", "뇨오오오의 사용 코스트는 3,000명이에요."],
+        ["효과와 처리 순서", [47, 85], "카드 설명에 적힌 순서대로 효과를 처리해요.", "뇨오오오는 두 장을 먼저 뽑은 뒤, 손패에서 두 장을 골라 휴식 존으로 보내요."],
+        ["효과 처리 후", null, "즉시형과 합방형은 사용 후 휴식 존으로 가요. 지속형은 방송에 설치돼요.", "뇨오오오는 효과 처리가 끝나면 휴식 존에 놓여요."],
+        ["매력 속성", [91, 6], "콘텐츠도 매력 속성에 따라 덱에 편성할 수 있는지가 달라요.", "뇨오오오의 매력 속성은 Pure예요."],
+        ["해시태그", [23, 27], "콘텐츠의 #표시는 다른 효과의 검색 대상이나 조건을 판정할 때 사용해요.", "뇨오오오의 #말버릇 태그는 #말버릇 콘텐츠를 찾는 효과에 쓰여요."],
       ]],
     },
     { title: "중앙에 첫 방송 설치", text: "첫 방송을 열어 볼까요? 내 앞줄 중앙에서 방송 설치를 누르고 저스트 채팅을 설치해요.", allow: [action("setup", 2), `[data-install-card="${ids.broadcast}"]`, '[data-broadcast-preview]'], done: (m) => m.installed("player") === 1 },
@@ -138,6 +141,7 @@ const battleTutorial = (() => {
     frame = undefined;
     const panel = guide();
     if (panel.hidden || panel.classList.contains("behind-dialog")) return;
+    drawAnatomyLink();
     const { clientWidth: width, clientHeight: height } = document.documentElement;
     const { width: panelWidth, height: panelHeight } = panel.getBoundingClientRect();
     if (!panelWidth) return;
@@ -195,6 +199,49 @@ const battleTutorial = (() => {
     schedulePosition();
   }
 
+  function selectAnatomyPart(anatomy, index) {
+    anatomy.querySelectorAll("[data-anatomy-part]").forEach((button) => {
+      button.setAttribute("aria-pressed", button.dataset.anatomyPart === index ? "true" : "false");
+    });
+    schedulePosition();
+  }
+
+  function drawAnatomyLink() {
+    const anatomy = guide().querySelector(".tutorial-anatomy");
+    if (anatomy.hidden) return;
+    const marker = anatomy.querySelector(".tutorial-anatomy-marker[aria-pressed=true]");
+    const row = anatomy.querySelector("dt button[aria-pressed=true]")?.closest("dl > div");
+    if (!marker || !row) return;
+    const bounds = anatomy.getBoundingClientRect();
+    const dot = marker.getBoundingClientRect();
+    const art = anatomy.querySelector(".tutorial-anatomy-art").getBoundingClientRect();
+    const target = row.getBoundingClientRect();
+    const x = dot.right - bounds.left;
+    const y = dot.top + dot.height / 2 - bounds.top;
+    const endY = target.top + 18 - bounds.top;
+    const stacked = target.left < art.right;
+    const endX = (stacked ? target.right : target.left) - bounds.left;
+    const bendX = stacked ? endX + 9 : (art.right - bounds.left + endX) / 2;
+    anatomy.querySelector("path").setAttribute("d", `M ${x} ${y} H ${bendX} V ${endY} H ${endX}`);
+  }
+
+  function renderAnatomy(anatomy, [id, name, parts]) {
+    anatomy.querySelector("img").src = `../assets/${id}.webp`;
+    anatomy.querySelector("img").alt = name;
+    const markers = [];
+    let number = 0;
+    anatomy.querySelector("dl").innerHTML = parts.map(([part, point, rule, example], index) => {
+      if (point) {
+        number++;
+        markers.push(`<button type="button" class="tutorial-anatomy-marker" data-anatomy-part="${index}" aria-label="${part}" style="--part-x:${point[0]}%;--part-y:${point[1]}%">${number}</button>`);
+      }
+      const label = point ? `<button type="button" data-anatomy-part="${index}"><span aria-hidden="true">${number}</span> ${part}</button>` : part;
+      return `<div><dt>${label}</dt><dd>${rule}<span class="tutorial-card-example"><strong>예시</strong> ${example}</span></dd></div>`;
+    }).join("");
+    anatomy.querySelector(".tutorial-anatomy-markers").innerHTML = markers.join("");
+    selectAnatomyPart(anatomy, String(parts.findIndex(([, point]) => point)));
+  }
+
   function sync(match) {
     waitingForRival = match.phase !== "finished" && match.actor === "enemy" && !match.afterCollab;
     document.getElementById("tutorial-next").disabled = waitingForRival || progressing;
@@ -212,13 +259,7 @@ const battleTutorial = (() => {
       body.tabIndex = step.anatomy ? 0 : -1;
       const anatomy = body.querySelector(".tutorial-anatomy");
       anatomy.hidden = !step.anatomy;
-      if (step.anatomy) {
-        const [id, name, parts] = step.anatomy;
-        anatomy.querySelector("img").src = `../assets/${id}.webp`;
-        anatomy.querySelector("img").alt = name;
-        anatomy.querySelector("dl").innerHTML = parts.map(([part, rule, example]) =>
-          `<div><dt>${part}</dt><dd>${rule}<span class="tutorial-card-example"><strong>예시</strong> ${example}</span></dd></div>`).join("");
-      }
+      if (step.anatomy) renderAnatomy(anatomy, step.anatomy);
       const examples = guide().querySelector("ul");
       examples.hidden = !step.examples;
       examples.innerHTML = step.examples?.map(([id, label]) =>
@@ -271,6 +312,16 @@ const battleTutorial = (() => {
     document.getElementById("reset").textContent = "튜토리얼 다시 시작";
     document.title = "Dreamers’ Stage · 튜토리얼";
     enableGuideMovement();
+    const anatomy = guide().querySelector(".tutorial-anatomy");
+    anatomy.querySelector("img").addEventListener("load", schedulePosition);
+    anatomy.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-anatomy-part]");
+      if (!button) return;
+      selectAnatomyPart(anatomy, button.dataset.anatomyPart);
+      if (button.matches(".tutorial-anatomy-marker")) {
+        anatomy.querySelector(`dt [data-anatomy-part="${button.dataset.anatomyPart}"]`).scrollIntoView({ block: "nearest" });
+      }
+    });
     window.addEventListener("resize", schedulePosition);
     window.addEventListener("scroll", schedulePosition, { capture: true, passive: true });
     document.querySelectorAll("dialog").forEach((dialog) => dialog.addEventListener("close", highlight));

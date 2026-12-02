@@ -245,12 +245,27 @@
   block-size: min(620px, calc(100dvh - 24px));
 }
 .tutorial-anatomy {
+  position: relative;
   display: grid;
   align-items: start;
   grid-template-columns: min(300px, 36%) minmax(0, 1fr);
-  gap: 20px;
+  gap: 28px;
 }
-.tutorial-anatomy img {inline-size: 100%; border: 1px solid #c8b8e8; border-radius: 6px}
+.tutorial-anatomy-art {position: sticky; inset-block-start: 0; aspect-ratio: 427 / 620}
+.tutorial-anatomy img {display: block; inline-size: 100%; block-size: 100%; border: 1px solid #c8b8e8; border-radius: 6px}
+.tutorial-anatomy-link {position: absolute; inset: 0; inline-size: 100%; block-size: 100%; pointer-events: none}
+.tutorial-anatomy-link path {fill: none; stroke: #6943aa; stroke-width: 2; stroke-dasharray: 2 4; stroke-linecap: round}
+.tutorial-anatomy-marker, .tutorial-anatomy dt button span {
+  border: 1px solid #6943aa; background: #fff; color: #4c297f; border-radius: 50%;
+  display: inline-grid; place-items: center; block-size: 21px; inline-size: 21px; font-size: .72rem; font-weight: 800;
+}
+.tutorial-anatomy-marker {
+  cursor: pointer; position: absolute; z-index: 1; padding: 0;
+  inset-inline-start: var(--part-x); inset-block-start: var(--part-y); transform: translate(-50%, -50%);
+}
+.tutorial-anatomy-marker[aria-pressed=true], .tutorial-anatomy dt button[aria-pressed=true] span {background: #6943aa; color: #fff}
+.tutorial-anatomy dt button {font: inherit; color: inherit; cursor: pointer; background: none; padding: 0; border: 0; text-align: start}
+.tutorial-anatomy dl > div:has(button[aria-pressed=true]) {border-color: #6943aa; background: #fff}
 .tutorial-anatomy dl {display: grid; gap: 8px; margin: 0; font-size: .88rem; line-height: 1.45}
 .tutorial-anatomy dl > div {
   padding: 7px 11px;
@@ -263,8 +278,8 @@
 .tutorial-card-example {display: block; margin-top: 3px; color: #514272}
 .tutorial-card-example strong {margin-inline-end: .25em}
 @media (max-width: 540px) {
-  .tutorial-anatomy {grid-template-columns: minmax(0, 1fr); gap: 12px}
-  .tutorial-anatomy img {inline-size: min(186px, 100%); justify-self: center}
+  .tutorial-anatomy {grid-template-columns: minmax(0, 1fr); gap: 12px; padding-inline-end: 12px}
+  .tutorial-anatomy-art {position: relative; inline-size: min(210px, 100%); justify-self: center}
 }
 
 .battle-page #battle {position: relative}
