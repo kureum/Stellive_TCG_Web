@@ -151,6 +151,33 @@ const battlePresentation = (() => {
     motion.finished.then(() => { if (handoffMotion === motion) banner.hidden = true; }, () => {});
   }
 
+  function viewerChange(event, order) {
+    const counter = el(event.side).querySelector(".viewers");
+    if (!counter) return;
+    const box = counter.getBoundingClientRect();
+    const badge = document.createElement("span");
+    badge.className = "rest-viewer-change";
+    badge.dataset.side = event.side;
+    badge.dataset.direction = event.viewerDelta > 0 ? "up" : "down";
+    const card = [...catalog.characters, ...catalog.contents].find(({ id }) => id === event.cardId);
+    badge.textContent = `${card?.name ?? "휴식 효과"} · 시청자 ${event.viewerDelta > 0 ? "+" : "−"}${Math.abs(event.viewerDelta).toLocaleString("ko-KR")}`;
+    badge.setAttribute("role", "status");
+    const layer = el("battle-flights");
+    if (!layer.matches(":popover-open")) layer.showPopover();
+    badge.style.left = `${Math.max(10, Math.min(box.left, innerWidth - 255))}px`;
+    badge.style.top = `${Math.max(12, Math.min(box.top - 38, innerHeight - 52))}px`;
+    layer.append(badge);
+    const motion = badge.animate(reduced.matches ? [{ opacity: 1 }, { opacity: 1 }] : [
+      { opacity: 0, translate: "0 10px" }, { opacity: 1, translate: "0 0", offset: .18 },
+      { opacity: 1, translate: "0 -4px", offset: .82 }, { opacity: 0, translate: "0 -12px" },
+    ], { delay: duration(order * 180), duration: duration(1500), fill: "both" });
+    const cleanup = () => {
+      badge.remove();
+      if (!layer.childElementCount && layer.matches(":popover-open")) layer.hidePopover();
+    };
+    motion.finished.then(cleanup, cleanup);
+  }
+
   function update(previous, next, before) {
     syncArrivals(next);
     if (!previous || introOpen) return;
@@ -220,6 +247,8 @@ const battlePresentation = (() => {
             : before[side].handCards[hand] ?? before[side].hand, after[side].rest);
       }
     }
+    const lastViewerEffect = previous.restViewerEffects?.at(-1)?.id ?? 0;
+    (next.restViewerEffects ?? []).filter(({ id }) => id > lastViewerEffect).forEach(viewerChange);
     for (const type of cues) sound(type);
   }
 

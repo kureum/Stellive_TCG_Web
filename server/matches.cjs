@@ -148,6 +148,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
       participants, lastMove: room.lastMove ?? null, lastCollab: room.lastCollab ?? null,
       selectionPlayerId: room.seats.find((candidate) => candidate.side === selectionSide)?.id ?? null,
       lastReaction: room.lastReaction ?? null,
+      restViewerEffects: match?.restViewerEffects.map(({ side, ...event }) => ({ ...event, playerId: participantId(side) })) ?? [],
       handReveal: room.handReveal?.playerId === seat.id ? room.handReveal : null,
       publicReveal: room.publicReveal ? { ...room.publicReveal, pending: Boolean(choice?.publicReveal) } : null,
       contentSelectionPlayerId: choice ? participantId(choice.side) : null,

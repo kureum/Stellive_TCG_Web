@@ -316,3 +316,22 @@
   font-size: .8rem;
 }
 #tutorial-move:active {cursor: grabbing}
+
+.battle-page .slot[data-target-kind="choose-slot"] {--target-glow:#7653bf}
+.battle-page .board-choice-skip {margin-inline-start: .45em; padding: 2px 8px; font-size: inherit}
+.rest-viewer-change {
+  position:absolute;
+  z-index:2;
+  max-inline-size:min(240px,calc(100vw - 20px));
+  border-radius:8px;
+  padding:6px 10px;
+  background:#dff9e9;
+  color:#155838;
+  border:1px solid #92d3ac;
+  box-shadow:0 5px 16px #34265339;
+  font-size:.84rem;
+  font-weight:800;
+}
+.rest-viewer-change[data-direction="down"], .collab-beat[data-viewer-change="down"] {color:#9b2648}
+.rest-viewer-change[data-direction="down"] {background:#fff0f5;border-color:#eba7bd}
+.collab-beat[data-viewer-change="up"] {color:#156845}

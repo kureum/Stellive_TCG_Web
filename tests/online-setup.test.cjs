@@ -1128,3 +1128,57 @@ test("Rico searches one card with both tags per turn and can choose a deck copy"
   retire();
   assert.deepEqual(match.contentChoice.sources, ["rest", "rest", "rest"]);
 });
+
+test("online Explorer Tabi keeps its action and selectable second step across snapshots", async (t) => {
+  const { root, call } = await connect(t);
+  const a = await call(root, { data: { deck: openingDeck("IDOL-STL04", ["CHTR-STR001"]) }, status: 201 });
+  const path = root + "/" + a.state.matchId;
+  const b = await call(path + "/join", { data: { deck: deck("IDOL-STL10") } });
+  const seats = { [a.state.selfId]: a, [b.state.selfId]: b };
+  const get = (seat) => call(path, { token: seat.token });
+  let state = b.state;
+  const act = async (seat, type, fields = {}) => {
+    state = (await call(path + "/actions", { token: seat.token,
+      data: { requestId: randomUUID(), version: state.version, type, ...fields } })).state;
+  };
+  while (state.phase === "setup") {
+    const seat = seats[state.actorId];
+    const own = (await get(seat)).private;
+    const broadcast = own.broadcasts.find(({ cardId }) => cardId === "BRST-STL001") ?? own.broadcasts[0];
+    await act(seat, "installBroadcast", { cardInstanceId: broadcast.instanceId, slotId: own.installationSlots[0] });
+  }
+  const own = state.participants.find(({ id }) => id === a.state.selfId);
+  const [left, center, right] = [1, 2, 3].map((x) => own.slots.find((slot) => slot.x === x && slot.y === 2).id);
+  const finish = () => act(seats[state.actorId], "finishAction");
+  while (state.turn < 4 || state.actorId !== a.state.selfId) await finish();
+  const picked = (await get(a)).private.hand.find(({ cardId }) => cardId === "CHTR-STR001");
+  await act(a, "appearFaceUp", { cardInstanceId: picked.instanceId, slotId: left });
+  while (state.turn < 5 || state.actorId !== a.state.selfId) await finish();
+  await act(a, "move", { sourceSlotId: left, slotId: center });
+  assert.equal(state.actorId, a.state.selfId);
+  const resumed = await get(a);
+  assert.equal(resumed.private.extraMoveSlotId, center);
+  assert.ok(resumed.private.movement.some(({ sourceSlotId, slotId }) => sourceSlotId === center && slotId === right));
+  assert.equal((await get(b)).private.extraMoveSlotId, null);
+  await act(a, "move", { sourceSlotId: center, slotId: right });
+  assert.equal(state.actorId, b.state.selfId);
+  assert.equal(state.private.extraMoveSlotId, null);
+});
+
+test("retiring Bunny Martyr exposes its viewer bonus in or outside collab", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const group = rules.inspect(deck("IDOL-STL04"), cards).groups;
+  const match = new BroadcastMatch(group, group);
+  const slot = match.slot("player", 2, 2);
+  slot.broadcast = cards.get("BRST-STL001");
+  const bunny = cards.get("CHTR-PST003");
+  slot.guest = { side: "player", card: bunny };
+  match.retire(slot);
+  assert.deepEqual(match.restViewerEffects, [{ side: "player", cardId: bunny.id, viewerDelta: 5000, id: 1 }]);
+  const timeline = [];
+  slot.guest = { side: "player", card: bunny };
+  match.retire(slot, timeline, 0);
+  assert.equal(match.players.player.viewers, 10000);
+  assert.deepEqual(timeline, [{ side: "player", cardId: bunny.id, viewerDelta: 5000, index: 0, kind: "effect", timing: "rest" }]);
+});

@@ -11,6 +11,8 @@ class BroadcastMatch {
     this.passes = 0;
     this.usedAction = false;
     this.extraMove = null;
+    this.restViewerEffects = [];
+    this.restViewerEffectId = 0;
     this.winner = null;
     this.afterCollab = null;
     this.contentChoice = null;
@@ -170,7 +172,7 @@ class BroadcastMatch {
     this.usedAction = true;
     this.log.unshift(`‘${guest.card.name}’ 이동 · ${this.name(toSide)} 방송 슬롯 (${to.x}, ${to.y})`);
     this.resolveVictory();
-    if (this.phase === "main" && !secondStep && !this.broadcastLocked(to) && !(guest.lockedUntil >= this.turn) &&
+    if (this.phase === "main" && to.guest === guest && !secondStep && !this.broadcastLocked(to) && !(guest.lockedUntil >= this.turn) &&
         guest.card.effects?.some(({ ref }) => ref === "character.passive.doubleStepMoveNoJump")) {
       this.extraMove = to;
       const hasFollowup = Object.entries(this.players).some(([key, player]) => player.slots.some((slot) =>
@@ -261,7 +263,7 @@ class BroadcastMatch {
 
   canStartFrom(side, slot) {
     const guest = slot?.guest;
-    if (this.extraMove) return this.phase === "main" && this.actor === side && this.extraMove === slot &&
+    if (this.extraMove) return this.phase === "main" && !this.contentChoice && !this.afterCollab && this.actor === side && this.extraMove === slot &&
       guest?.side === side && !guest.faceDown && !this.broadcastLocked(slot) && !(guest.lockedUntil >= this.turn);
     if (!this.actionReady(side) || guest?.side !== side || guest.faceDown ||
         guest.moved === this.turn || guest.lockedUntil >= this.turn) return false;
@@ -281,7 +283,7 @@ class BroadcastMatch {
     return amount < 0 && invert?.turn === this.turn && this.tagged(card, invert.tag) ? -amount : amount;
   }
 
-  retire(slot) {
+  retire(slot, timeline, index) {
     const { card, side } = slot.guest;
     const effects = this.fieldCharacterEffects(slot, "Rest");
     const player = this.players[side];
@@ -290,7 +292,17 @@ class BroadcastMatch {
     const gain = this.effect(card, "character.rest.gainViewers").amount ?? 0;
     const loss = -Math.abs(this.effect(card, "character.rest.loseViewers").amount ?? 0);
     const leave = this.effect(slot.broadcast, "broadcast.always.gainViewersWhenOccupantLeaves").amount ?? 0;
+    const withoutRestEffect = Math.max(0, player.viewers + leave);
     player.viewers = Math.max(0, player.viewers + gain + this.effectAmount(side, card, loss) + leave);
+    const viewerDelta = player.viewers - withoutRestEffect;
+    if (viewerDelta) {
+      const event = { cardId: card.id, side, viewerDelta };
+      if (timeline) timeline.push({ ...event, kind: "effect", timing: "rest", index });
+      else {
+        this.restViewerEffects.push({ ...event, id: ++this.restViewerEffectId });
+        if (this.restViewerEffects.length > 12) this.restViewerEffects.shift();
+      }
+    }
     const fetch = effects.find(({ ref }) => ref === "character.fetchCardsToHandByTags");
     if (fetch) this.queueDeckSearch(side, fetch.params.allTags, fetch.params.kind);
     const rico = effects.some(({ ref }) => ref === "character.rest.fetchRicoMusicFromDeckOrRest");
@@ -362,7 +374,7 @@ class BroadcastMatch {
     }
     timeline.push({ kind: "effect", timing: "pre", cardId: card.id, index: 0, stats: { hp: 0 } },
       { kind: "retire", index: 0 });
-    this.retire(from);
+    this.retire(from, timeline, 0);
     this.contentChoice = null;
     this.afterCollab = {
       side: actor, participants, cards: participants.map((guest) => guest.card), slots: [from, to],
@@ -407,8 +419,8 @@ class BroadcastMatch {
       if (result.defeated[0]) timeline.push({ kind: "retire", index: 0 });
     }
     result.after = [this.hp(from), this.hp(to)];
-    if (result.defeated[1]) this.retire(to);
-    if (result.defeated[0]) this.retire(from);
+    if (result.defeated[1]) this.retire(to, timeline, 1);
+    if (result.defeated[0]) this.retire(from, timeline, 0);
     if (!result.defeated[0]) {
       if (!forced || result.defeated[1]) guest.moved = this.turn;
       if (result.defeated[1] && !this.broadcastLocked(from)) {
@@ -696,6 +708,7 @@ class BroadcastMatch {
   choiceSlots(side) {
     const choice = this.contentChoice;
     if (choice?.side !== side) return [];
+    if (choice.kind === "forcedSummon") return choice.slots;
     if (choice.kind === "summonRestSlot") return this.emptyBroadcasts(side);
     if (choice.kind === "tabiSearchMode" && this.players[side].main.some((card) => this.tagged(card, "#뿡댕이"))) return this.players[side].slots.filter((slot) =>
       slot.guest?.side === side && !slot.guest.faceDown && !this.broadcastLocked(slot) && this.tagged(slot.guest.card, "#뿡댕이"));
@@ -704,7 +717,7 @@ class BroadcastMatch {
   }
 
   chooseEffectSlot(side, slot) {
-    if (!this.choiceSlots(side).includes(slot)) return false;
+    if (this.contentChoice?.kind === "forcedSummon" || !this.choiceSlots(side).includes(slot)) return false;
     const choice = this.contentChoice;
     const player = this.players[side];
     this.contentChoice = null;

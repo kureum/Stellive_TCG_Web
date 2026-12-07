@@ -82,6 +82,20 @@ function viewerDigits(previous, current) {
   return `<span class="sr-only">${next}</span><span aria-hidden="true">${digits}</span>`;
 }
 
+function boardChoice() {
+  const choice = match.contentChoice;
+  if (!choice || (!online && choice.side !== "player")) return null;
+  if (choice.kind === "forcedSummon") {
+    const card = online ? cards.get(choice.card.cardId) : choice.card;
+    return { hint: `‘${card.name}’ · 시청자 ${format(choice.cost)}명을 내고 출연할 방송을 선택하세요.`, label: "출연" };
+  }
+  return {
+    summonRestSlot: { hint: "휴식 존에서 가져온 캐릭터가 출연할 방송을 선택하세요.", label: "출연", skip: "선택 마치기" },
+    tabiSearchMode: { hint: "퇴장시킬 #뿡댕이 캐릭터를 선택하세요.", label: "퇴장 대상", skip: "#타비만 가져오기" },
+    compassMove: { hint: "이동하거나 합방할 방송을 선택하세요.", label: "이동" },
+  }[choice.kind] ?? null;
+}
+
 function drawSide(key) {
   const side = match.players[key];
   const viewers = viewerDigits(displayedViewers.get(key), side.viewers);
@@ -113,21 +127,26 @@ function drawSide(key) {
       highlighted = action;
       return `<button class="slot-target" data-action="${action}" data-side="${key}" ${coordinate} aria-label="${label} 위치 (${x}, ${y})"><span aria-hidden="true">${label}</span></button>`;
     };
-    if (target?.type === "appear" && key === "player" && !match.appearError("player", target.index, slot, target.faceDown)) {
+    const pending = boardChoice();
+    if (pending) {
+      if (match.choiceSlots("player").includes(slot)) {
+        status = mark("choose-slot", match.contentChoice.kind === "compassMove" && slot.guest ? "합방" : pending.label);
+      }
+    } else if (target?.type === "appear" && key === "player" && !match.appearError("player", target.index, slot, target.faceDown)) {
       status = mark(target.faceDown ? "face-down" : "appear", target.faceDown ? "뒷면 출연" : "앞면 출연");
     } else if (target?.type === "flip" && target.slot === slot) {
       status = buttonForSlot("flip", key, slot, "플립 출연");
     } else if (target?.type === "move") {
       if (match.canMove("player", target.side, target.slot, key, slot)) {
-        status = mark("move", "이동");
+        status = mark("move", match.extraMove ? "추가 이동" : "이동");
       } else if (match.canCollab("player", target.side, target.slot, key, slot)) {
-        status = mark("collab", "합방");
+        status = mark("collab", match.extraMove ? "추가 합방" : "합방");
       }
     } else if (target?.type === "content" && !match.contentError("player", target.index, slot)) {
-      status = buttonForSlot("content", key, slot, match.players.player.hand[target.index].effects?.[0]?.ref === "content.lasting.buffTagTensionAndHp" ? "콘텐츠 설치" : "대상 선택");
+      status = mark("content", match.players.player.hand[target.index].effects?.[0]?.ref === "content.lasting.buffTagTensionAndHp" ? "콘텐츠 설치" : "대상 선택");
     } else if (target?.type === "effect" && (target.source
         ? match.characterPublicTargets("player", target.source).includes(slot) : !match.effectError("player", null, slot))) {
-      status = buttonForSlot("effect", key, slot, "대상 선택");
+      status = mark("effect", "대상 선택");
     }
     const broadcast = cardButton(slot.broadcast.id, false, `data-platform-owner="${key}"`, false, "slot-broadcast-card");
     const content = slot.content
@@ -256,6 +275,8 @@ function presentationFrame() {
     sides, phase: match.phase, turn: match.turn, actor: match.actor,
     move: online && snapshot.lastMove,
     collab: collab && (online ? collab.version : collab),
+    restViewerEffects: online ? (snapshot.restViewerEffects ?? []).map(({ playerId, ...event }) =>
+      ({ ...event, side: playerId === snapshot.selfId ? "player" : "enemy" })) : match.restViewerEffects.slice(),
     defeated: collab ? collab.cards.flatMap((card, index) => collab.defeated[index]
       ? [{ key: card.instanceId ?? card.id, slotId: locations[index] }] : []) : [],
   };
@@ -276,7 +297,7 @@ function render() {
   if (myAction && match.extraMove && match.phase === "main") {
     const slot = match.extraMove;
     const side = match.players.player.slots.includes(slot) ? "player" : "enemy";
-    target = { type: "move", side, slot, hint: "추가 이동 또는 합방 위치를 선택하거나 이동을 마치세요." };
+    target = { type: "move", side, slot, hint: "탐험가 타비 · 첫 이동 완료. 인접한 방송으로 한 번 더 이동하거나 합방할 수 있어요." };
   }
   byId("round").textContent = String(match.turn).padStart(2, "0");
   byId("owner").textContent = match.phase === "finished" ? "대전 종료" : myAction ? "내 턴" : "상대 턴";
@@ -291,7 +312,17 @@ function render() {
     item.textContent = message;
     return item;
   }));
-  byId("match-note").textContent = target?.hint ?? match.log[0] ?? "";
+  const choice = boardChoice();
+  const note = byId("match-note");
+  note.textContent = choice?.hint ?? target?.hint ?? match.log[0] ?? "";
+  if (choice?.skip) {
+    const skip = document.createElement("button");
+    skip.type = "button";
+    skip.className = "quiet board-choice-skip";
+    skip.dataset.boardChoiceSkip = "";
+    skip.textContent = choice.skip;
+    note.append(" ", skip);
+  }
   drawSide("enemy");
   drawSide("player");
   const player = match.players.player;
@@ -385,6 +416,7 @@ function reset() {
 }
 
 function openZone(key, zone) {
+  if (boardChoice()) return;
   const side = match.players[key];
   const labels = { deck: "덱", broadcastDeck: "방송 덱", rest: "휴식 존" };
   const count = { deck: side.main.length, broadcastDeck: side.broadcasts.length, rest: side.rest.length }[zone];
@@ -555,9 +587,13 @@ function updateContentChoice() {
 
 function drawContentChoice() {
   const choice = match.contentChoice;
-  const reaction = choice?.kind === "forcedFlip" || choice?.kind === "forcedSummon";
+  const reaction = choice?.kind === "forcedFlip";
   const peek = choice?.kind === "peek";
-  const slotChoice = ["summonRestSlot", "tabiSearchMode", "compassMove"].includes(choice?.kind);
+  if (boardChoice()) {
+    byId("zone").close();
+    byId("battle").querySelector('[data-action="choose-slot"]')?.focus({ preventScroll: true });
+    return;
+  }
   const candidates = choice && match.contentCandidates("player");
   byId("close-zone").hidden = choice?.kind === "discard" || choice?.kind === "peekOrder" || choice?.kind === "search" || reaction || choice?.kind === "compassMove";
   byId("close-zone").textContent = (choice?.kind === "return" || peek) ? "선택 완료" : "닫기";
@@ -566,22 +602,11 @@ function drawContentChoice() {
     return;
   }
   if (reaction) {
-    const card = cards.get(choice.card.cardId);
-    const flip = choice.kind === "forcedFlip";
-    byId("zone-title").textContent = flip ? "플립 출연 선택" : "출연할 방송 슬롯 선택";
-    const accept = flip ? '<button class="primary" data-reaction="accept">플립 출연</button>'
-      : choice.slots.map(({ id, x, y }) =>
-        `<button class="primary" data-reaction="accept" data-reaction-slot="${id}">출연 (${x}, ${y})</button>`).join("");
-    const decline = flip ? '<button class="quiet" data-reaction="decline">휴식 존으로 보내기</button>' : "";
+    const card = online ? cards.get(choice.card.cardId) : choice.slot.guest.card;
+    byId("zone-title").textContent = "플립 출연 선택";
+    const accept = '<button class="primary" data-reaction="accept">플립 출연</button>';
+    const decline = '<button class="quiet" data-reaction="decline">휴식 존으로 보내기</button>';
     byId("zone-cards").innerHTML = `<p>‘${card.name}’ · 시청자 ${format(choice.cost)}명</p>${accept}${decline}`;
-    if (!byId("zone").open) byId("zone").showModal();
-    return;
-  }
-  if (slotChoice) {
-    byId("zone-title").textContent = { summonRestSlot: "출연할 방송 선택", tabiSearchMode: "퇴장시킬 #뿡댕이 선택", compassMove: "이동 또는 합방할 방송 선택" }[choice.kind];
-    byId("zone-cards").innerHTML = match.choiceSlots("player").map((slot, index) =>
-      `<button class="quiet" data-effect-slot="${index}">${(online ? slot.own : match.players.player.slots.includes(slot)) ? "내" : "상대"} 방송 (${slot.x}, ${slot.y})</button>`).join("");
-    byId("close-zone").textContent = choice.kind === "tabiSearchMode" ? "#타비만 가져오기" : "선택 완료";
     if (!byId("zone").open) byId("zone").showModal();
     return;
   }
@@ -702,6 +727,7 @@ async function advanceCollabPlayback(events) {
       figure.querySelectorAll("[data-change]").forEach((node) => delete node.dataset.change);
       figure.querySelectorAll(".collab-delta").forEach((node) => { node.textContent = ""; });
     }
+    delete beat.dataset.viewerChange;
     beat.dataset.beat = event.kind;
     if (event.kind === "hit") {
       beat.textContent = event.index === 1 ? "선공 공격" : "후공 반격";
@@ -726,7 +752,9 @@ async function advanceCollabPlayback(events) {
     } else {
       const card = cards.get(event.cardId);
       const timing = { pre: "합방 전", post: "합방 후", rest: "휴식 효과" }[event.timing];
-      beat.textContent = `${timing} · ${card.name}`;
+      const delta = event.viewerDelta;
+      beat.textContent = `${timing} · ${card.name}${delta ? ` · 시청자 ${delta > 0 ? "+" : "−"}${format(Math.abs(delta))}` : ""}`;
+      if (delta) beat.dataset.viewerChange = delta > 0 ? "up" : "down";
       playback.effect.src = art(card.id);
       playback.effect.hidden = false;
       await wait(450);
@@ -740,6 +768,7 @@ async function advanceCollabPlayback(events) {
   playback.playing = false;
   beat.textContent = "합방 결과";
   delete beat.dataset.beat;
+  delete beat.dataset.viewerChange;
   if (online && snapshot.phase === "finished") showOnlineResult();
   else drawCollabFollowup();
 }
@@ -814,7 +843,7 @@ function completeLocalAction() {
 }
 
 document.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-card], [data-zone], [data-action], [data-install-card], [data-broadcast-preview], [data-use-detail], [data-confirm-content], [data-post-collab], [data-content-choice], [data-effect-slot], [data-reaction], [data-appearance-mode]");
+  const button = event.target.closest("[data-card], [data-zone], [data-action], [data-install-card], [data-broadcast-preview], [data-use-detail], [data-confirm-content], [data-post-collab], [data-content-choice], [data-board-choice-skip], [data-reaction], [data-appearance-mode]");
   if (!match || !button) return;
   const { card, side, zone, action, x, y, installCard, broadcastPreview } = button.dataset;
   if (button.dataset.appearanceMode) {
@@ -825,8 +854,13 @@ document.addEventListener("click", (event) => {
     render();
     byId("player").querySelector(".slot-target")?.focus({ preventScroll: true });
   } else if (button.dataset.reaction) {
-    sendOnline({ type: button.dataset.reaction === "accept" ? "acceptReaction" : "declineReaction",
-      slotId: button.dataset.reactionSlot });
+    const accept = button.dataset.reaction === "accept";
+    if (online) sendOnline({ type: accept ? "acceptReaction" : "declineReaction" });
+    else if (match.resolveReaction("player", accept)) {
+      completeLocalAction();
+      render();
+      updateContentChoice();
+    }
   } else if (button.dataset.useDetail !== undefined) {
     useDetail();
   } else if (button.dataset.confirmContent !== undefined) {
@@ -842,14 +876,9 @@ document.addEventListener("click", (event) => {
       showCard(selection);
       updateContentChoice();
     }
-  } else if (button.dataset.effectSlot !== undefined) {
-    const slot = match.choiceSlots("player")[Number(button.dataset.effectSlot)];
-    if (online) sendOnline({ type: "chooseEffectSlot", slotId: slot.id });
-    else if (match.chooseEffectSlot("player", slot)) {
-      if (match.afterCollab) {
-        byId("zone").close();
-        return openCollab(match.afterCollab);
-      }
+  } else if (button.dataset.boardChoiceSkip !== undefined) {
+    if (online) sendOnline({ type: "finishContentChoice" });
+    else if (match.finishContentChoice("player")) {
       completeLocalAction();
       render();
       updateContentChoice();
@@ -902,6 +931,20 @@ document.addEventListener("click", (event) => {
     const slot = match.slot(side, Number(x), Number(y));
     if (action === "setup") {
       openSetup(slot);
+    } else if (action === "choose-slot") {
+      if (!boardChoice() || !match.choiceSlots("player").includes(slot)) return;
+      const forcedSummon = match.contentChoice.kind === "forcedSummon";
+      if (online) {
+        sendOnline({ type: forcedSummon ? "acceptReaction" : "chooseEffectSlot", slotId: slot.id });
+        return;
+      }
+      const changed = forcedSummon ? match.resolveReaction("player", true, slot) : match.chooseEffectSlot("player", slot);
+      if (changed) {
+        if (match.afterCollab) return openCollab(match.afterCollab);
+        completeLocalAction();
+        render();
+        updateContentChoice();
+      }
     } else {
       if (!target) return;
       if (online) {
