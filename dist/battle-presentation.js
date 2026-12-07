@@ -8,6 +8,35 @@ const battlePresentation = (() => {
   let audio;
   let handoffMotion;
   let introOpen = false;
+  const duration = (ms) => Math.round(ms * 1.4);
+  const arrivals = new Map();
+  const arrivalKey = (side, slot, kind) => `${side}/${slot.key}/${kind}`;
+  let latestFrame;
+
+  function syncArrivals(frame) {
+    latestFrame = frame;
+    for (const side of sides) {
+      for (const slot of frame.sides[side].slots) {
+        const [x, y] = slot.key.split(":");
+        const node = el(side).querySelector(`.slot[data-x="${x}"][data-y="${y}"]`);
+        if (!node) continue;
+        for (const kind of ["guest", "content", "broadcast"]) {
+          const arrival = arrivals.get(arrivalKey(side, slot, kind));
+          const pending = arrival && arrival.cardKey === slot[kind]?.key && arrival.faceDown === slot.faceDown &&
+            (!arrival.guestRef || arrival.guestRef === slot.guestRef);
+          node.toggleAttribute(`data-arriving-${kind}`, Boolean(pending));
+        }
+      }
+    }
+  }
+
+  function reset() {
+    arrivals.clear();
+    latestFrame = undefined;
+    const layer = el("battle-flights");
+    layer.replaceChildren();
+    if (layer.matches(":popover-open")) layer.hidePopover();
+  }
 
   async function enableSound() {
     if (!window.AudioContext) return;
@@ -67,8 +96,8 @@ const battlePresentation = (() => {
     return result;
   }
 
-  function flight(src, start, end, order) {
-    if (!start || !end || reduced.matches || introOpen) return;
+  function flight(src, start, end, order, settled, flipped = false) {
+    if (!start || !end || reduced.matches || introOpen) { settled?.(); return; }
     const layer = el("battle-flights");
     if (!layer.matches(":popover-open")) layer.showPopover();
     const image = new Image();
@@ -80,13 +109,17 @@ const battlePresentation = (() => {
     image.style.height = height + "px";
     const transform = (rect, scale) => `translate(${rect.left + (rect.width - width) / 2}px,${rect.top + (rect.height - height) / 2}px) scale(${scale})`;
     layer.append(image);
-    const motion = image.animate([
+    const motion = image.animate(flipped ? [
+      { transform: transform(end, 1) + " rotateY(90deg)", opacity: .45 },
+      { transform: transform(end, 1) + " rotateY(0deg)", opacity: 1 },
+    ] : [
       { transform: transform(start, .72), opacity: .55 },
       { transform: transform(end, 1), opacity: 1, offset: .86 },
       { transform: transform(end, .78), opacity: 0 },
-    ], { delay: order * 55, duration: 440, easing: "cubic-bezier(.22,.68,.28,1)", fill: "both" });
+    ], { delay: duration(order * 55), duration: duration(440), easing: "cubic-bezier(.22,.68,.28,1)", fill: "both" });
     const cleanup = () => {
       image.remove();
+      settled?.();
       if (!layer.childElementCount && layer.matches(":popover-open")) layer.hidePopover();
     };
     motion.finished.then(cleanup, cleanup);
@@ -113,12 +146,13 @@ const battlePresentation = (() => {
       { opacity: 1, transform: "translateY(0)", offset: .18 },
       { opacity: 1, offset: .78 },
       { opacity: 0 },
-    ], { duration: 1100 });
+    ], { duration: duration(1100) });
     handoffMotion = motion;
     motion.finished.then(() => { if (handoffMotion === motion) banner.hidden = true; }, () => {});
   }
 
   function update(previous, next, before) {
+    syncArrivals(next);
     if (!previous || introOpen) return;
     handoff(next, previous);
     const after = capture();
@@ -147,14 +181,22 @@ const battlePresentation = (() => {
           if (!flipped && prior?.[kind]?.key === card.key) continue;
           if (kind === "guest" && (hasNewCollab || (moveTarget && moveTarget === slot.id) ||
               (!flipped && slot.guestRef && priorSlots.some((entry) => entry.guestRef === slot.guestRef)))) continue;
-          if (flipped) {
-            cues.add("appear");
-            continue;
-          }
-          const source = kind === "broadcast" ? before[side].broadcastDeck : before[card.side].handCards[
+          const source = flipped ? before[side].slots[slot.key]?.guest
+            : kind === "broadcast" ? before[side].broadcastDeck : before[card.side].handCards[
             previous.sides[card.side].hand.findIndex((entry) => entry.key === card.key)
           ] ?? before[card.side].hand;
-          animate("appear", card, source, after[side].slots[slot.key]?.[kind]);
+          const destination = after[side].slots[slot.key]?.[kind];
+          cues.add("appear");
+          if (!source || !destination || reduced.matches) continue;
+          const key = arrivalKey(side, slot, kind);
+          const arrival = { cardKey: card.key, faceDown: slot.faceDown, guestRef: kind === "guest" && slot.guestRef };
+          arrivals.set(key, arrival);
+          syncArrivals(next);
+          flight(card.image ?? back, source, destination, order++, () => {
+            if (arrivals.get(key) !== arrival) return;
+            arrivals.delete(key);
+            if (latestFrame) syncArrivals(latestFrame);
+          }, flipped);
         }
       }
       const oldRest = old.rest.map(({ key }) => key);
@@ -192,8 +234,8 @@ const battlePresentation = (() => {
     setTimeout(() => {
       screen.close();
       introOpen = false;
-    }, reduced.matches ? 200 : 2450);
+    }, reduced.matches ? 200 : duration(2450));
   }
 
-  return { capture, update, intro };
+  return { capture, update, syncArrivals, reset, intro, duration };
 })();

@@ -127,19 +127,19 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
 .collab-card{--approach:clamp(18px,12vw,92px);--recoil:7px;margin:0;min-width:0;text-align:center}
 .collab-host{--approach:clamp(-92px,-12vw,-18px);--recoil:-7px}
 .collab-card img{display:block;width:clamp(78px,24vw,146px);aspect-ratio:427/620;object-fit:contain;margin:auto;border-radius:8px;border:1px solid #9b95ce;box-shadow:0 5px 25px #070912;background:#1d2440}
-.collab-lunge img{animation:collab-strike .56s ease-in-out both}
-.collab-hit img{animation:collab-hit .48s ease both}
-.collab-defeated img{animation:collab-exit .45s ease-in forwards}
+.collab-lunge img{animation:collab-strike 0.784s ease-in-out both}
+.collab-hit img{animation:collab-hit 0.672s ease both}
+.collab-defeated img{animation:collab-exit 0.63s ease-in forwards}
 .collab-card figcaption{display:grid;gap:4px;margin-top:9px;font-size:.86rem}
 .collab-impact{align-self:center;font-size:1.65rem;color:#8e6cbf}
 .collab-stats{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;font-variant-numeric:tabular-nums}
 .collab-stats [data-change=up]{color:#156845}
 .collab-stats [data-change=down]{color:#a51d44}
-.collab-stats [data-change] b,.collab-delta:not(:empty){display:inline-block;animation:collab-value .42s ease both}
+.collab-stats [data-change] b,.collab-delta:not(:empty){display:inline-block;animation:collab-value 0.588s ease both}
 .collab-delta{margin-inline-start:6px;font-style:normal;font-size:.75rem;font-weight:800}
 .collab-delta:not(:empty){padding:0 5px;border-radius:4px;background:#ede6fa}
 .collab-retired{color:#a51d44}
-.collab-effect-card{position:absolute;z-index:2;inset:0;margin:auto;width:clamp(58px,16vw,94px);height:auto;border-radius:6px;box-shadow:0 0 25px #865bd9a0;animation:collab-value .45s ease both;pointer-events:none}
+.collab-effect-card{position:absolute;z-index:2;inset:0;margin:auto;width:clamp(58px,16vw,94px);height:auto;border-radius:6px;box-shadow:0 0 25px #865bd9a0;animation:collab-value 0.63s ease both;pointer-events:none}
 .collab-followup{border-top:1px solid var(--line);padding-top:10px}
 .collab-followup p{margin:3px 0 8px;color:var(--muted);font-size:.9rem}
 .collab-followup button{margin:3px}
@@ -154,10 +154,10 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
 .viewer-reel{--reel-shift:100%;display:inline-block;position:relative;vertical-align:bottom;inline-size:1ch;block-size:1.2em;line-height:1.2;overflow:hidden;text-align:center}
 .viewer-down{--reel-shift:-100%}
 .viewer-separator{inline-size:.45ch}
-.viewer-reel>span{position:absolute;inset:0;animation-duration:480ms;animation-timing-function:cubic-bezier(.25,.65,.28,1);animation-fill-mode:both}
+.viewer-reel>span{position:absolute;inset:0;animation-duration:672ms;animation-timing-function:cubic-bezier(.25,.65,.28,1);animation-fill-mode:both}
 .viewer-old{animation-name:viewer-roll-out}
 .viewer-new{animation-name:viewer-roll-in}
-.viewer-leaving{animation:viewer-collapse 480ms ease-in forwards}
+.viewer-leaving{animation:viewer-collapse 672ms ease-in forwards}
 @keyframes viewer-roll-out{to{translate:0 calc(-1 * var(--reel-shift))}}
 @keyframes viewer-roll-in{from{translate:0 var(--reel-shift)}to{translate:0 0}}
 @keyframes viewer-collapse{to{inline-size:0}}
@@ -184,10 +184,10 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
 .battle-result h2{font-size:clamp(3.5rem,12vw,6rem);line-height:1.15;color:var(--result-color,#d3dbef)}
 .battle-result[data-outcome=win]{--result-color:#92ddff}
 .battle-result[data-outcome=lose]{--result-color:#ffacbb}
-.battle-result[open]{animation:battle-result-in .54s cubic-bezier(.16,1,.3,1) both}
+.battle-result[open]{animation:battle-result-in 0.756s cubic-bezier(.16,1,.3,1) both}
 @keyframes battle-result-in{from{transform:translateY(20px) scale(.9);opacity:0}to{transform:none;opacity:1}}
-.battle-result[open][data-outcome=win] h2{animation:battle-win .58s ease-out both}
-.battle-result[open][data-outcome=lose] h2{animation:battle-lose .55s ease-out both}
+.battle-result[open][data-outcome=win] h2{animation:battle-win 0.812s ease-out both}
+.battle-result[open][data-outcome=lose] h2{animation:battle-lose 0.77s ease-out both}
 @keyframes battle-win{0%{transform:scale(.75);opacity:0}65%{transform:scale(1.08)}100%{transform:none;opacity:1}}
 @keyframes battle-lose{from{transform:translateY(-.25em);opacity:0}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.battle-result[open],.battle-result[open][data-outcome] h2{animation:none}}
@@ -225,16 +225,16 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
 #broadcast-intro h2{font-size:clamp(1.35rem,4vw,2rem);margin:8px 0 20px;letter-spacing:.035em}
 #broadcast-intro small{letter-spacing:.25em;color:#a7bddc}
 .intro-signal{height:36px;display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:20px}
-.intro-signal i{height:100%;width:5px;border-radius:5px;background:#9dcfff;animation:intro-signal .85s ease-in-out infinite alternate}
+.intro-signal i{height:100%;width:5px;border-radius:5px;background:#9dcfff;animation:intro-signal 1.19s ease-in-out infinite alternate}
 .intro-signal i:nth-child(2n){animation-delay:-.33s}
 .intro-signal i:nth-child(3n){animation-delay:-.55s}
 .intro-progress{height:3px;background:#303d54;border-radius:2px;overflow:hidden}
-.intro-progress::after{content:"";display:block;height:100%;background:#9dcfff;transform-origin:left;animation:intro-progress 2.45s linear both}
+.intro-progress::after{content:"";display:block;height:100%;background:#9dcfff;transform-origin:left;animation:intro-progress 3.43s linear both}
 @keyframes intro-signal{from{transform:scaleY(.2)}to{transform:scaleY(.95)}}
 @keyframes intro-progress{from{scale:0 1}to{scale:1 1}}
 @media(prefers-reduced-motion:reduce){.intro-signal i,.intro-progress::after{animation:none}}
 .collab-lunge {position:relative;z-index:1}
-.collab-stage:has(.collab-hit) .collab-impact{animation:collab-value .45s ease both}
+.collab-stage:has(.collab-hit) .collab-impact{animation:collab-value 0.63s ease both}
 .collab-effect-card[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){.collab-stage:has(.collab-hit) .collab-impact{animation:none}}
 
@@ -242,3 +242,7 @@ main{margin:auto;max-width:1720px;display:grid;grid-template-columns:minmax(0,1f
 #hand-reveal figure{text-align:center;margin:16px 0}
 #hand-reveal img{display:block;width:min(100%,190px);max-height:50vh;object-fit:contain;margin:0 auto 8px;border-radius:8px}
 #hand-reveal form{text-align:right}
+
+.slot[data-arriving-guest] :is(.slot-character-card,.stats,.slot-lock),
+.slot[data-arriving-content] .slot-content-card,
+.slot[data-arriving-broadcast] .slot-broadcast-card { visibility: hidden; }

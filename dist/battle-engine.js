@@ -293,6 +293,11 @@ class BroadcastMatch {
     player.viewers = Math.max(0, player.viewers + gain + this.effectAmount(side, card, loss) + leave);
     const fetch = effects.find(({ ref }) => ref === "character.fetchCardsToHandByTags");
     if (fetch) this.queueDeckSearch(side, fetch.params.allTags, fetch.params.kind);
+    const rico = effects.some(({ ref }) => ref === "character.rest.fetchRicoMusicFromDeckOrRest");
+    if (rico && player.ricoMusicSearchTurn !== this.turn) {
+      player.ricoMusicSearchTurn = this.turn;
+      this.queueDeckSearch(side, ["#리코", "#음악"], undefined, true);
+    }
 
   }
 
@@ -345,6 +350,26 @@ class BroadcastMatch {
     }
     this.contentChoice = null;
     return this.resolveCollab(choice.actor, choice.from, choice.to, choice.forced, choice.spends, choice.opening);
+  }
+
+  cancelCollabWithDestruction(choice, card) {
+    const { from, to, actor, opening } = choice;
+    const participants = [from.guest, to.guest];
+    const stats = [this.collabStats(from, to), this.collabStats(to)];
+    const timeline = opening ? [opening.event] : [];
+    for (const spend of choice.spends) {
+      timeline.push({ kind: "effect", timing: "pre", cardId: spend.cardId, index: Number(spend.participant === to.guest) });
+    }
+    timeline.push({ kind: "effect", timing: "pre", cardId: card.id, index: 0, stats: { hp: 0 } },
+      { kind: "retire", index: 0 });
+    this.retire(from);
+    this.contentChoice = null;
+    this.afterCollab = {
+      side: actor, participants, cards: participants.map((guest) => guest.card), slots: [from, to],
+      initial: opening?.initial ?? stats, before: stats.map(({ hp }) => hp), tension: stats.map(({ tension }) => tension),
+      after: [0, stats[1].hp], timeline, defeated: [true, false], counter: false, cancelled: true,
+    };
+    this.log.unshift(`‘${card.name}’ · 합방 신청 캐릭터가 퇴장했습니다.`);
   }
 
   collabStats(slot, location = slot) {
@@ -432,7 +457,7 @@ class BroadcastMatch {
     const result = this.afterCollab;
     const player = this.players[side];
     const card = player.hand[index];
-    if (!result || card?.contentType !== "Collab" || player.viewers < card.cost) return null;
+    if (!result || result.cancelled || card?.contentType !== "Collab" || player.viewers < card.cost) return null;
     const ref = card.effects?.find((effect) => effect.timing === "PostCollab")?.ref;
     if (ref === "content.postCollabTabiBoostAndRebattle") {
       const [own, rival] = [true, false].map((same) => this.allSlots().find(({ guest }) =>
@@ -641,14 +666,14 @@ class BroadcastMatch {
     return true;
   }
 
-  queueDeckSearch(side, tags, kind) {
-    (this.pendingSearches ??= []).push({ side, tags, kind });
+  queueDeckSearch(side, tags, kind, includeRest = false) {
+    (this.pendingSearches ??= []).push({ side, tags, kind, includeRest });
   }
 
   nextSearch() {
     while (!this.contentChoice && this.pendingSearches?.length) {
-      const { side, tags, kind } = this.pendingSearches.shift();
-      this.startDeckSearch(side, tags, kind);
+      const { side, tags, kind, includeRest } = this.pendingSearches.shift();
+      this.startDeckSearch(side, tags, kind, includeRest);
     }
   }
 
@@ -712,10 +737,13 @@ class BroadcastMatch {
     return true;
   }
 
-  startDeckSearch(side, tags, kind) {
-    const eligible = this.players[side].main.filter((card) =>
-      (!kind || card.kind === kind) && tags.every((tag) => this.tagged(card, tag)));
-    this.contentChoice = eligible.length ? { side, kind: "search", eligible, remaining: 1 } : null;
+  startDeckSearch(side, tags, kind, includeRest = false) {
+    const player = this.players[side];
+    const zones = includeRest ? ["main", "rest"] : ["main"];
+    const matches = zones.flatMap((zone) => player[zone].filter((card) =>
+      (!kind || card.kind === kind) && tags.every((tag) => this.tagged(card, tag))).map((card) => ({ card, zone })));
+    this.contentChoice = matches.length ? { side, kind: "search", remaining: 1,
+      eligible: matches.map(({ card }) => card), sources: includeRest ? matches.map(({ zone }) => zone) : null } : null;
   }
 
   contentCandidates(side) {
@@ -726,8 +754,11 @@ class BroadcastMatch {
     if (choice.kind === "search") return choice.eligible;
     if (choice.kind === "preCollab") {
       const player = this.players[side];
-      if (!this.tagged(player.idol, "#클리셰") || player.rest.filter(({ kind }) => kind === "Character").length < 5) return [];
-      return player.hand.filter((card) => card.effects?.some(({ ref }) => ref === "content.collabClicheSpendBuffRefund"));
+      const hasCliche = this.tagged(player.idol, "#클리셰") &&
+        player.rest.filter(({ kind }) => kind === "Character").length >= 5;
+      return player.hand.filter((card) => player.viewers >= card.cost && card.effects?.some(({ ref }) =>
+        (ref === "content.collabClicheSpendBuffRefund" && hasCliche) ||
+        (ref === "content.preCollab.destroyAttacker" && choice.to.guest.side === side)));
     }
     if (choice.kind === "summonRest") return this.restSummonCards(side, choice.tag, choice.donate);
     if (!["discard", "return"].includes(choice.kind)) return [];
@@ -741,6 +772,12 @@ class BroadcastMatch {
     if (choice.kind === "preCollab") {
       const player = this.players[side];
       const card = this.contentCandidates(side)[index];
+      if (card.effects.some(({ ref }) => ref === "content.preCollab.destroyAttacker")) {
+        player.viewers -= card.cost;
+        player.rest.push(...player.hand.splice(player.hand.indexOf(card), 1));
+        this.cancelCollabWithDestruction(choice, card);
+        return true;
+      }
       const participant = [choice.from.guest, choice.to.guest].find((guest) => guest.side === side);
       choice.spends.push({ participant, cardId: card.id, bonus: Math.floor(player.viewers / 1000) });
       player.viewers = 0;
@@ -771,7 +808,9 @@ class BroadcastMatch {
       return true;
     }
     if (choice.kind === "search") {
-      player.hand.push(...player.main.splice(player.main.indexOf(choice.eligible[index]), 1));
+      const card = choice.eligible[index];
+      const zone = player[choice.sources?.[index] ?? "main"];
+      player.hand.push(...zone.splice(zone.indexOf(card), 1));
       this.contentChoice = null;
       if (choice.nextTag) this.startDeckSearch(side, [choice.nextTag]);
       return true;

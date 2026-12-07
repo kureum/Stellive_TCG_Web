@@ -1032,3 +1032,99 @@ test("Kumorin gives its caster the one randomly revealed card, with no other han
     assert.deepEqual((await get(a)).handReveal, reveal);
   }
 });
+
+test("Rico defends with Villain Alert and only the retired attacker can see search options", async () => {
+  const { createMatchStore } = require("../server/matches.cjs");
+  const fixtureIds = new Set(["BRST-STL008", "BRST-STL010", "CNTS-STR012", "CNTS-STR015"]);
+  const fixtureCards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) =>
+    [card.id, fixtureIds.has(card.id) ? { ...card, charm: ["Free"] } : card]));
+  const store = createMatchStore(fixtureCards, () => 0.999);
+  const ricoDeck = (lead) => {
+    const idol = fixtureCards.get("IDOL-STL09");
+    const pool = [...fixtureCards.values()].filter((card) =>
+      ["Character", "Content"].includes(card.kind) && rules.compatible(card, idol));
+    const preferred = [lead, "CNTS-STR018"];
+    const main = [...preferred, ...pool.flatMap((card) =>
+      Array(preferred.includes(card.id) ? 2 : 3).fill(card.id))].slice(0, 40);
+    return [idol.id, ...["BRST-STL001", "BRST-STL008", "BRST-STL010"].flatMap((id) => Array(3).fill(id)), ...main];
+  };
+  const a = store.create(ricoDeck("CHTR-STR004"));
+  const path = a.state.matchId;
+  const b = store.join(path, ricoDeck("CHTR-STR011"));
+  const seats = { [a.state.selfId]: a, [b.state.selfId]: b };
+  const get = (seat) => store.state(path, seat.token);
+  let state = b.state;
+  const act = (seat, type, fields = {}, status = 200) => {
+    const submit = () => store.act(path, seat.token, { requestId: randomUUID(), version: state.version, type, ...fields });
+    if (status === 200) state = submit().state;
+    else assert.throws(submit, { status });
+  };
+  while (state.phase === "setup") {
+    const seat = seats[state.actorId];
+    const own = (await get(seat)).private;
+    const broadcast = own.broadcasts.find(({ cardId }) => cardId === "BRST-STL001") ?? own.broadcasts[0];
+    await act(seat, "installBroadcast", { cardInstanceId: broadcast.instanceId, slotId: own.installationSlots[0] });
+  }
+  assert.deepEqual(state.participants.map(({ slots }) => slots.filter(({ broadcast }) => broadcast).length), [4, 4]);
+  const center = (seat) => state.participants.find(({ id }) => id === seat.state.selfId).slots.find(({ x, y }) => x === 2 && y === 2).id;
+  const finish = () => act(seats[state.actorId], "finishAction");
+  const appear = async (seat, id) => {
+    const { instanceId } = (await get(seat)).private.hand.find(({ cardId }) => cardId === id);
+    await act(seat, "appearFaceUp", { cardInstanceId: instanceId, slotId: center(seat) });
+    return instanceId;
+  };
+  while (state.turn < 4) await finish();
+  const attacker = await appear(b, "CHTR-STR011");
+  await appear(a, "CHTR-STR004");
+  while (state.turn < 5) await finish();
+  await act(b, "collab", { sourceSlotId: center(b), slotId: center(a) });
+  assert.equal(state.contentSelectionPlayerId, a.state.selfId);
+  assert.equal(state.private.contentChoice, null);
+  const defender = await get(a);
+  const alert = defender.private.contentChoice.cards.find(({ cardId }) => cardId === "CNTS-STR018");
+  assert.ok(alert);
+  const defenderViewers = (snapshot) => snapshot.participants.find(({ id }) => id === a.state.selfId).viewers;
+  const beforeCost = defenderViewers(defender);
+  await act(b, "chooseContentCard", { cardInstanceId: alert.instanceId }, 409);
+  await act(a, "chooseContentCard", { cardInstanceId: alert.instanceId });
+  assert.equal(defenderViewers(state), beforeCost - 20000);
+  assert.deepEqual(state.lastCollab.timeline.map(({ kind }) => kind), ["effect", "retire"]);
+  assert.equal(state.lastCollab.timeline[0].cardId, "CNTS-STR018");
+  assert.equal(state.contentSelectionPlayerId, b.state.selfId);
+  assert.equal(state.private.contentChoice, null);
+  const search = (await get(b)).private.contentChoice;
+  const retired = search.cards.findIndex(({ instanceId }) => instanceId === attacker);
+  assert.equal(search.sources[retired], "rest");
+  await act(b, "chooseContentCard", { cardInstanceId: attacker });
+  assert.ok(state.private.hand.some(({ instanceId }) => instanceId === attacker));
+  assert.equal(state.contentSelectionPlayerId, null);
+  assert.equal(state.actorId, a.state.selfId);
+});
+
+test("Rico searches one card with both tags per turn and can choose a deck copy", () => {
+  const BroadcastMatch = require("../dist/battle-engine.js");
+  const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
+  const group = { Idol: [cards.get("IDOL-STL09")], Main: [], Broadcast: [] };
+  const match = new BroadcastMatch(group, group);
+  const rico = cards.get("CHTR-STR011");
+  const player = match.players.player;
+  const slot = match.slot("player", 2, 2);
+  slot.broadcast = cards.get("BRST-STL001");
+  const retire = () => {
+    slot.guest = { card: rico, side: "player" };
+    match.retire(slot);
+    match.nextSearch();
+  };
+  player.main = [rico, { ...rico, hashtags: ["#리코"] }];
+  retire();
+  assert.deepEqual(match.contentChoice.sources, ["main", "rest"]);
+  assert.equal(match.chooseContentCard("enemy", 0), false);
+  assert.equal(match.chooseContentCard("player", 0), true);
+  assert.equal(player.main.length, 1);
+  assert.equal(player.rest.length, 1);
+  retire();
+  assert.equal(match.contentChoice, null);
+  match.turn++;
+  retire();
+  assert.deepEqual(match.contentChoice.sources, ["rest", "rest", "rest"]);
+});

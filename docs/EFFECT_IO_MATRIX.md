@@ -64,3 +64,11 @@ Unity 기준 `85eacec`와 웹 `3703bea`의 카드 데이터에서 44개 effectRe
 | `content.takeControlOnOwnBroadcast` | Content | CNTS-STR017 | 내 방송의 상대 컨트롤 캐릭터 슬롯 입력. 시청자 8,000 지불, 같은 카드 인스턴스의 컨트롤러 변경, 턴 종료 전 복귀. 두 HTTP 참가자와 임시 컨트롤 중 퇴장 검증. |
 
 `content.forceOpponentSummonOrSackFromHand`은 발동자에게 공개 카드의 정의 ID 한 개를 별도 이벤트로 전달한다. 출연 응답 전후에도 이벤트 버전은 유지된다.
+
+## 2026-12-07 카드
+
+| 효과 | 타이밍 | 카드 ID | 검증 |
+| --- | --- | --- | --- |
+| `character.rest.fetchRicoMusicFromDeckOrRest` | Rest | CHTR-STR011 | 엔진·서버 스토어 검증. 두 해시태그, 후보 위치, 턴 1회와 선택권을 확인했다. |
+| `content.preCollab.destroyAttacker` | PreCollab | CNTS-STR018 | 서버 스토어 검증. 수비자 전용, 비용 지불, 타격 생략, 공격자 퇴장 및 휴식 효과 연계를 확인했다. |
+| 방송 슬롯 최대 4칸 | 설치 | IDOL-STL09 | 서버 스토어에서 양쪽 설치 종료 조건을 확인했다. |

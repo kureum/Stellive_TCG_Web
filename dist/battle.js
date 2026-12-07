@@ -51,7 +51,7 @@ function animateMove(origin, destination) {
   destination.classList.add("card-moving");
   const animation = destination.animate(
     [{ translate: `${x}px ${y}px` }, { translate: "0px 0px" }],
-    { duration: Math.min(580, Math.max(300, 220 + distance * 0.75)), easing: "cubic-bezier(.25,.6,.3,1)" }
+    { duration: battlePresentation.duration(Math.min(580, Math.max(300, 220 + distance * 0.75))), easing: "cubic-bezier(.25,.6,.3,1)" }
   );
   const cleanup = () => destination.classList.remove("card-moving");
   animation.finished.then(cleanup, cleanup);
@@ -305,9 +305,8 @@ function render() {
   }
   if (tutorial) battleTutorial.sync(match);
   const frame = previousFrame;
-  if (present) requestAnimationFrame(() => {
-    if (previousFrame === frame) battlePresentation.update(previous, frame, before);
-  });
+  if (present) battlePresentation.update(previous, frame, before);
+  else battlePresentation.syncArrivals(frame);
 }
 
 function waitForOpponent() {
@@ -374,6 +373,7 @@ function reset() {
   } else match = new BroadcastMatch(playerDeck, enemyDeck);
   displayedViewers.clear();
   previousFrame = undefined;
+  battlePresentation.reset();
   selection = match.players.player.idol.id;
   detailSource = null;
   target = null;
@@ -605,10 +605,11 @@ function drawContentChoice() {
   }
   byId("zone-title").textContent = choice.kind === "discard"
     ? `버릴 카드 선택 · ${choice.remaining}장 남음`
-    : choice.kind === "peekOrder" ? "덱 아래에 놓을 카드 순서 선택" : choice.kind === "preCollab" ? "합방 전 콘텐츠 사용" : choice.kind === "search" ? "덱에서 가져올 카드 선택" : choice.kind === "summonRest" ? "휴식 존에서 출연할 카드 선택" : `덱으로 되돌릴 카드 선택 · 최대 ${choice.remaining}장`;
+    : choice.kind === "peekOrder" ? "덱 아래에 놓을 카드 순서 선택" : choice.kind === "preCollab" ? "합방 전 콘텐츠 사용" : choice.kind === "search" ? (choice.sources ? "덱 또는 휴식 존에서 가져올 카드 선택" : "덱에서 가져올 카드 선택") : choice.kind === "summonRest" ? "휴식 존에서 출연할 카드 선택" : `덱으로 되돌릴 카드 선택 · 최대 ${choice.remaining}장`;
   byId("zone-cards").innerHTML = match.contentCandidates("player").map((card, index) => `
     <button class="effect-choice-card quiet" data-content-choice="${index}">
       <img src="${art(card.id)}" alt=""><span>${card.name}</span>
+      ${choice.sources ? `<small>${choice.sources[index] === "rest" ? "휴식 존" : "덱"}</small>` : ""}
     </button>`).join("");
   if (!byId("zone").open) byId("zone").showModal();
   byId("zone").querySelector("[data-content-choice]")?.focus();
@@ -689,7 +690,7 @@ async function advanceCollabPlayback(events) {
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const wait = (ms) => new Promise((resume) => {
     if (reducedMotion) resume();
-    else setTimeout(resume, ms);
+    else setTimeout(resume, battlePresentation.duration(ms));
   });
   const current = () => collabPlayback === playback && byId("collab-window").open;
   const beat = byId("collab-beat");

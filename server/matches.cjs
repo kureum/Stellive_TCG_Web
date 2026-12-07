@@ -99,6 +99,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
     let ownChoice = null;
     if (playable && choice?.side === seat.side) {
       ownChoice = { kind: choice.kind, remaining: choice.remaining, cards: match.contentCandidates(seat.side).map(cardView) };
+      if (choice.sources) ownChoice.sources = choice.sources;
       ownChoice.slots = match.choiceSlots(seat.side).map((slot) => {
         const { id, side } = board(room).find((position) => position.slot === slot);
         return { id, x: slot.x, y: slot.y, own: side === seat.side };

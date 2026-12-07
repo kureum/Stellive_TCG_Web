@@ -15,7 +15,7 @@ const catalog = {
       ],
       "image": "image/IDOL/IDOL-STL09",
       "rarity": "UR",
-      "maxBroadcastSlots": 6,
+      "maxBroadcastSlots": 4,
       "baseViewersPerPrep": 7000,
       "activeCost": 0,
       "active": [
@@ -33,14 +33,16 @@ const catalog = {
         {
           "id": "p1",
           "timing": "Passive",
-          "description": "자신이 플레이하는 #리코 캐릭터는 합방 중에 한하여 체력이 0이 되어도 퇴장당하지 않는다. ",
+          "description": "자신이 플레이하는 #리코 캐릭터는 합방 중에 한하여 체력이 0이 되어도 퇴장당하지 않는다.",
           "ref": "idol.passive.collabNoKOByTag",
           "params": {
             "tag": "#리코"
           }
         }
       ],
-      "artVariants": {}
+      "artVariants": {},
+      "frameColor": "#8bdaa5",
+      "passiveCondition": "상시"
     },
     {
       "id": "IDOL-STL10",
@@ -826,6 +828,34 @@ const catalog = {
           }
         }
       ]
+    },
+    {
+      "id": "CHTR-STR011",
+      "name": "웃음을 노래하는 용사 유즈하 리코",
+      "kind": "Character",
+      "charm": [
+        "Lovely"
+      ],
+      "image": "image/characters/CHTR-STR011",
+      "rarity": "N",
+      "hashtags": [
+        "#리코",
+        "#음악",
+        "#미소"
+      ],
+      "artVariants": {},
+      "tension": 4,
+      "hpMax": 8,
+      "appearCost": 15000,
+      "effects": [
+        {
+          "id": "c1",
+          "timing": "Rest",
+          "description": "[한 턴에 한번] 덱 혹은 휴식존에서 에서 #리코, #음악 카드를 패에 넣습니다.",
+          "ref": "character.rest.fetchRicoMusicFromDeckOrRest",
+          "params": {}
+        }
+      ]
     }
   ],
   "contents": [
@@ -1302,6 +1332,33 @@ const catalog = {
           "params": {
             "durationTurns": 1
           }
+        }
+      ]
+    },
+    {
+      "id": "CNTS-STR018",
+      "name": "악당 주의보",
+      "kind": "Content",
+      "charm": [
+        "Lovely"
+      ],
+      "image": "image/contents/CNTS-STR018",
+      "rarity": "R",
+      "hashtags": [
+        "#리코",
+        "#음악",
+        "#차단"
+      ],
+      "artVariants": {},
+      "cost": 20000,
+      "contentType": "Collab",
+      "effects": [
+        {
+          "id": "ct1",
+          "timing": "PreCollab",
+          "description": "자신이 수비하는 경우에만 발동할 수 있습니다. 합방을 신청한 상대 캐릭터를 파괴합니다.",
+          "ref": "content.preCollab.destroyAttacker",
+          "params": {}
         }
       ]
     }
