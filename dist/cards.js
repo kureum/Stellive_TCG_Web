@@ -1304,6 +1304,33 @@ const catalog = {
           }
         }
       ]
+    },
+    {
+      "id": "CNTS-STR018",
+      "name": "악당 주의보",
+      "kind": "Content",
+      "charm": [
+        "Lovely"
+      ],
+      "image": "image/contents/CNTS-STR018",
+      "rarity": "R",
+      "hashtags": [
+        "#리코",
+        "#음악",
+        "#차단"
+      ],
+      "artVariants": {},
+      "cost": 20000,
+      "contentType": "Collabo",
+      "effects": [
+        {
+          "id": "ct1",
+          "timing": "PreCollab",
+          "description": "자신이 수비하는 경우에만 발동할 수 있습니다. 합방을 신청한 상대 캐릭터를 파괴합니다.",
+          "ref": "",
+          "params": {}
+        }
+      ]
     }
   ]
 }
