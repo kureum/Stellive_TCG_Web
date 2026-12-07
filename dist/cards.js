@@ -826,6 +826,34 @@ const catalog = {
           }
         }
       ]
+    },
+    {
+      "id": "CHTR-STR011",
+      "name": "웃음을 노래하는 용사 유즈하 리코",
+      "kind": "Character",
+      "charm": [
+        "Lovely"
+      ],
+      "image": "image/characters/CHTR-STR011",
+      "rarity": "N",
+      "hashtags": [
+        "#리코",
+        "#음악",
+        "#미소"
+      ],
+      "artVariants": {},
+      "tension": 4,
+      "hpMax": 8,
+      "appearCost": 15000,
+      "effects": [
+        {
+          "id": "c1",
+          "timing": "Rest",
+          "description": "[한 턴에 한번] 덱 혹은 휴식존에서 에서 #리코, #음악 카드를 패에 넣습니다.",
+          "ref": "",
+          "params": {}
+        }
+      ]
     }
   ],
   "contents": [
