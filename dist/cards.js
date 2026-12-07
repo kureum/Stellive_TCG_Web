@@ -15,7 +15,7 @@ const catalog = {
       ],
       "image": "image/IDOL/IDOL-STL09",
       "rarity": "UR",
-      "maxBroadcastSlots": 6,
+      "maxBroadcastSlots": 4,
       "baseViewersPerPrep": 7000,
       "activeCost": 0,
       "active": [
@@ -33,14 +33,16 @@ const catalog = {
         {
           "id": "p1",
           "timing": "Passive",
-          "description": "자신이 플레이하는 #리코 캐릭터는 합방 중에 한하여 체력이 0이 되어도 퇴장당하지 않는다. ",
+          "description": "자신이 플레이하는 #리코 캐릭터는 합방 중에 한하여 체력이 0이 되어도 퇴장당하지 않는다.",
           "ref": "idol.passive.collabNoKOByTag",
           "params": {
             "tag": "#리코"
           }
         }
       ],
-      "artVariants": {}
+      "artVariants": {},
+      "frameColor": "#8bdaa5",
+      "passiveCondition": "상시"
     },
     {
       "id": "IDOL-STL10",
