@@ -203,11 +203,10 @@ const battleTutorial = (() => {
     anatomy.querySelectorAll("[data-anatomy-part]").forEach((button) => {
       button.setAttribute("aria-pressed", button.dataset.anatomyPart === index ? "true" : "false");
     });
-    schedulePosition();
+    drawAnatomyLink(anatomy);
   }
 
-  function drawAnatomyLink() {
-    const anatomy = guide().querySelector(".tutorial-anatomy");
+  function drawAnatomyLink(anatomy = guide().querySelector(".tutorial-anatomy")) {
     if (anatomy.hidden) return;
     const marker = anatomy.querySelector(".tutorial-anatomy-marker[aria-pressed=true]");
     const row = anatomy.querySelector("dt button[aria-pressed=true]")?.closest("dl > div");
@@ -242,6 +241,14 @@ const battleTutorial = (() => {
     selectAnatomyPart(anatomy, String(parts.findIndex(([, point]) => point)));
   }
 
+  function chapter() {
+    if (index < 5) return "카드 읽기";
+    if (index < 10) return "방송 설치와 출연";
+    if (index < 14) return "이동과 효과";
+    if (index < 23) return "콘텐츠와 합방";
+    return "기록과 승리";
+  }
+
   function sync(match) {
     waitingForRival = match.phase !== "finished" && match.actor === "enemy" && !match.afterCollab;
     document.getElementById("tutorial-next").disabled = waitingForRival || progressing;
@@ -250,7 +257,7 @@ const battleTutorial = (() => {
     if (index !== previous || guide().hidden) {
       const step = steps[index];
       guide().hidden = false;
-      guide().querySelector("small").textContent = `튜토리얼 · ${index + 1} / ${steps.length}`;
+      guide().querySelector("small").textContent = `${chapter()} · ${index + 1} / ${steps.length}`;
       guide().querySelector("h2").textContent = step.title;
       guide().querySelector("p").textContent = step.text;
       const body = guide().querySelector(".tutorial-body");
@@ -264,6 +271,7 @@ const battleTutorial = (() => {
       examples.hidden = !step.examples;
       examples.innerHTML = step.examples?.map(([id, label]) =>
         `<li><img src="../assets/${id}.webp" alt=""><span>${label}</span></li>`).join("") ?? "";
+      document.getElementById("tutorial-review-open").hidden = !steps.slice(0, index + 1).some(({ anatomy }) => anatomy);
       const button = document.getElementById("tutorial-next");
       button.hidden = step.allow !== next;
       button.textContent = step.final ? "방송 이어가기" : "계속";
@@ -307,13 +315,8 @@ const battleTutorial = (() => {
     });
   }
 
-  function start(getMatch, render, stopOpponent) {
-    document.body.classList.add("tutorial-battle");
-    document.getElementById("reset").textContent = "튜토리얼 다시 시작";
-    document.title = "Dreamers’ Stage · 튜토리얼";
-    enableGuideMovement();
-    const anatomy = guide().querySelector(".tutorial-anatomy");
-    anatomy.querySelector("img").addEventListener("load", schedulePosition);
+  function bindAnatomy(anatomy, position) {
+    anatomy.querySelector("img").addEventListener("load", position);
     anatomy.addEventListener("click", (event) => {
       const button = event.target.closest("[data-anatomy-part]");
       if (!button) return;
@@ -322,6 +325,50 @@ const battleTutorial = (() => {
         anatomy.querySelector(`dt [data-anatomy-part="${button.dataset.anatomyPart}"]`).scrollIntoView({ block: "nearest" });
       }
     });
+  }
+
+  function start(getMatch, render, stopOpponent) {
+    document.body.classList.add("tutorial-battle");
+    document.getElementById("reset").textContent = "튜토리얼 다시 시작";
+    document.title = "Dreamers’ Stage · 튜토리얼";
+    enableGuideMovement();
+    const anatomy = guide().querySelector(".tutorial-anatomy");
+    bindAnatomy(anatomy, schedulePosition);
+    const review = document.getElementById("tutorial-review");
+    const reviewAnatomy = anatomy.cloneNode(true);
+    reviewAnatomy.hidden = false;
+    review.querySelector(".tutorial-body").append(reviewAnatomy);
+    const positionReview = () => drawAnatomyLink(reviewAnatomy);
+    bindAnatomy(reviewAnatomy, positionReview);
+    const nav = review.querySelector("nav");
+    let reviewedStep = 0;
+    const showReview = (stepIndex) => {
+      reviewedStep = stepIndex;
+      for (const button of nav.querySelectorAll("button")) {
+        button.setAttribute("aria-pressed", Number(button.dataset.lesson) === stepIndex);
+      }
+      review.querySelector(".tutorial-body").scrollTop = 0;
+      renderAnatomy(reviewAnatomy, steps[stepIndex].anatomy);
+    };
+    document.getElementById("tutorial-review-open").addEventListener("click", () => {
+      const lessons = steps.slice(0, index + 1).flatMap((step, stepIndex) => step.anatomy ? [stepIndex] : []);
+      nav.replaceChildren(...lessons.map((stepIndex) => {
+        const button = document.createElement("button");
+        button.className = "quiet";
+        button.type = "button";
+        button.textContent = steps[stepIndex].title.replace(" 읽기", "");
+        button.dataset.lesson = stepIndex;
+        return button;
+      }));
+      review.showModal();
+      showReview(lessons.includes(reviewedStep) ? reviewedStep : lessons[0]);
+    });
+    nav.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-lesson]");
+      if (button) showReview(Number(button.dataset.lesson));
+    });
+    review.addEventListener("scroll", positionReview, { passive: true });
+    window.addEventListener("resize", () => { if (review.open) positionReview(); });
     window.addEventListener("resize", schedulePosition);
     window.addEventListener("scroll", schedulePosition, { capture: true, passive: true });
     document.querySelectorAll("dialog").forEach((dialog) => dialog.addEventListener("close", highlight));

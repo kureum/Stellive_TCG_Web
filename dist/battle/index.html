@@ -19,8 +19,13 @@
     </div>
     <ul class="tutorial-examples" hidden></ul>
   </div>
-  <footer><button class="primary" id="tutorial-next" type="button">계속</button></footer>
+  <footer><button class="quiet" id="tutorial-review-open" type="button" hidden>카드 설명 다시 보기</button><button class="primary" id="tutorial-next" type="button">계속</button></footer>
 </section>
+<dialog id="tutorial-review" aria-labelledby="tutorial-review-title">
+  <header><h2 id="tutorial-review-title">카드 설명 다시 보기</h2><form method="dialog"><button class="quiet">닫기</button></form></header>
+  <nav aria-label="설명할 카드 종류"></nav>
+  <div class="tutorial-body"></div>
+</dialog>
 <section id="battle" aria-label="방송 플랫폼">
   <div class="turn"><span>TURN <b id="round">04</b></span><strong id="owner">내 턴</strong><span id="battle-source">메인 게임</span></div>
   <p class="match-note" id="match-note" role="status" tabindex="-1"></p>

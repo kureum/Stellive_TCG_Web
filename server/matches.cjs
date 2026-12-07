@@ -16,6 +16,7 @@ const RECONNECT_GRACE_MS = 60_000;
 
 function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, now = Date.now) {
   const rooms = new Map();
+  const cardIdByName = new Map([...cards.values()].map(({ id, name }) => [name, id]));
   const fail = (status, code) => { throw new MatchError(status, code); };
   const newSeat = (side, ids) => {
     if (!Array.isArray(ids) || ids.length !== 50) fail(400, "invalid_deck");
@@ -99,6 +100,7 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
     let ownChoice = null;
     if (playable && choice?.side === seat.side) {
       ownChoice = { kind: choice.kind, remaining: choice.remaining, cards: match.contentCandidates(seat.side).map(cardView) };
+      if (choice.kind === "compassMove") ownChoice.sourceSlotId = board(room).find(({ slot }) => slot === choice.source)?.id;
       if (choice.sources) ownChoice.sources = choice.sources;
       ownChoice.slots = match.choiceSlots(seat.side).map((slot) => {
         const { id, side } = board(room).find((position) => position.slot === slot);
@@ -151,9 +153,21 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
       restViewerEffects: match?.restViewerEffects.map(({ side, ...event }) => ({ ...event, playerId: participantId(side) })) ?? [],
       handReveal: room.handReveal?.playerId === seat.id ? room.handReveal : null,
       publicReveal: room.publicReveal ? { ...room.publicReveal, pending: Boolean(choice?.publicReveal) } : null,
+      history: room.history ?? [],
+      contentSelectionKind: choice?.kind ?? null,
       contentSelectionPlayerId: choice ? participantId(choice.side) : null,
       private: {
         contentChoice: ownChoice,
+        detailReasons: playable ? {
+          lastFaceDownTurn: own.lastFaceDownTurn,
+          idol: match.effectError(seat.side, null, null),
+          hand: own.hand.map((card, index) => card.kind === "Content" ? match.contentError(seat.side, index) : null),
+          slots: Object.fromEntries(board(room).filter(({ slot }) => slot.guest?.side === seat.side).map(({ id, slot }) => [id, {
+            effect: slot.guest.faceDown ? match.flipError(seat.side, slot) :
+              slot.guest.activeUsedTurn === match.turn ? "이번 턴에 효과를 이미 사용했습니다." : match.effectError(seat.side, slot),
+            movement: slot.guest.faceDown ? "" : match.movementReason(seat.side, slot),
+          }])),
+        } : null,
         contentActions: slots.length ? own.hand.flatMap((card, index) => {
           if (card.kind !== "Content") return [];
           const targeted = card.contentType === "Lasting" || ["content.takeControlOnOwnBroadcast", "content.forceOpponentFlipOrSack", "content.silenceCharacterCollabThisTurn", "content.moveOwnCharToEmptyOrBattleIfTagged"].includes(card.effects?.[0]?.ref);
@@ -252,14 +266,94 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
     if (!active(room)) fail(409, "action_not_allowed");
     if (surrender) {
       finish(room, room.seats.find((other) => other !== seat).id, "surrender");
+      room.history = [{ text: "플레이어 " + (room.seats.indexOf(seat) + 1) + " 항복", turn: room.match.turn }, ...(room.history ?? [])].slice(0, 100);
     } else {
       if (room.disconnected.length) fail(409, "match_paused");
+      const match = room.match;
+      const oldLogLength = match.log.length;
+      const oldReaction = room.lastReaction;
+      const faceDown = type === "appearFaceDown";
+      const effectCard = type === "useContent" ? match.players[seat.side].hand.find((card) => card.instanceId === cardInstanceId)
+        : type === "useCharacterEffect" ? board(room).find(({ id }) => id === sourceSlotId)?.slot.guest?.card
+        : type === "useEffect" ? match.players[seat.side].idol : null;
+      const beforeStats = effectCard ? publicCharacterStats(match) : null;
+      const oldCollab = room.lastCollab;
+      const oldTimelineLength = oldCollab?.timeline.length ?? 0;
+      const oldViewerEffect = match.restViewerEffects.at(-1)?.id ?? 0;
       play(room, seat, { type, targetId, sourceSlotId, cardInstanceId, followup, movement, contentSelection });
-      room.match.completeAction();
+      match.completeAction();
+      recordHistory(room, match.log.length - oldLogLength, oldCollab, oldTimelineLength, oldViewerEffect, {
+        faceDown: faceDown ? room.seats.indexOf(seat) + 1 : null, oldReaction, beforeStats, effectCard,
+      });
     }
     room.version++;
     seat.requests.set(requestId, { signature, version: room.version });
     return { appliedVersion: room.version, state: snapshot(room, seat) };
+  }
+
+  function publicCharacterStats(match) {
+    return new Map(match.allSlots().flatMap((slot) => slot.guest?.faceDown === false
+      ? [[slot.guest, { hp: match.hp(slot), tension: match.tension(slot) }]] : []));
+  }
+
+  function statChanges(before, after) {
+    return [["hp", "체력"], ["tension", "텐션"]].flatMap(([key, name]) =>
+      Number.isFinite(after?.[key]) && before[key] !== after[key]
+        ? [name + " " + before[key] + " → " + after[key]] : []);
+  }
+
+  function recordHistory(room, logCount, oldCollab, oldTimelineLength, oldViewerEffect, { faceDown, oldReaction, beforeStats, effectCard }) {
+    const match = room.match;
+    const entries = [];
+    const add = (text, cardId = null) => entries.push({ text, cardId, turn: match.turn });
+    const signed = (delta) => (delta < 0 ? "−" : "+") + Math.abs(delta).toLocaleString("ko-KR");
+    // Publish only engine messages whose wording and card identities describe public actions.
+    const publicCard = /^‘([^’]+)’ (?:앞면 출연|플립 출연|이동 ·|· \d+장 드로우\.$|설치\.$|사용\.$|효과 ·|휴식 존에서 출연|손패에서 휴식 존으로 이동|휴식 존에서 덱으로 복귀)/;
+    if (faceDown) add("플레이어 " + faceDown + " 뒷면 출연");
+    for (const message of match.log.slice(0, logCount).reverse()) {
+      const name = message.match(publicCard)?.[1] ?? message.match(/방송 슬롯 .*에 ‘([^’]+)’ 설치\.$/)?.[1];
+      if (name) {
+        add(message.replace(/^(?:내|상대) 방송 슬롯/, "방송 슬롯"), cardIdByName.get(name));
+      } else if (/^\d+턴 준비 단계|^방송 설치가 끝났습니다/.test(message)) {
+        add(message);
+      } else if (/^(?:내|상대) 패스/.test(message)) {
+        const side = message.startsWith("내 ") ? "player" : "enemy";
+        add(message.replace(/^(?:내|상대)/, "플레이어 " + (room.seats.findIndex((other) => other.side === side) + 1)));
+      }
+    }
+    for (const event of match.restViewerEffects.filter(({ id }) => id > oldViewerEffect)) {
+      add("퇴장 → 시청자 " + signed(event.viewerDelta), event.cardId);
+    }
+    const reaction = room.lastReaction;
+    if (reaction && reaction !== oldReaction && reaction.outcome !== "revealed") {
+      add(reaction.outcome === "appeared" ? "앞면 출연" : "휴식 존으로 이동", reaction.cardId);
+    }
+    const collab = room.lastCollab;
+    if (effectCard && collab === oldCollab) {
+      for (const [guest, stats] of publicCharacterStats(match)) {
+        const before = beforeStats.get(guest);
+        const changes = before ? statChanges(before, stats) : [];
+        if (changes.length) add("사용 → " + guest.card.name + " " + changes.join(" · "), effectCard.id);
+      }
+    }
+    if (collab && (collab !== oldCollab || collab.timeline.length > oldTimelineLength)) {
+      const stats = collab.initial.map((entry) => ({ ...entry }));
+      collab.timeline.forEach((event, index) => {
+        const before = stats[event.index];
+        const changes = statChanges(before, event.stats);
+        Object.assign(before, event.stats);
+        if (collab === oldCollab && index < oldTimelineLength) return;
+        if (Number.isFinite(event.viewerDelta)) add("퇴장 → 시청자 " + signed(event.viewerDelta), event.cardId);
+        else if (event.kind === "retire") add("퇴장", collab.cards[event.index].cardId);
+        else if (event.kind === "hit") add((event.index === 1 ? "선공 공격" : "반격") + (changes.length ? " · " + changes.join(" · ") : ""), collab.cards[event.index].cardId);
+        else if (event.kind === "effect") add(({ pre: "합방 전 발동", post: "사용", rest: "퇴장 효과" }[event.timing] ?? "효과 발동") +
+          (changes.length ? " → " + changes.join(" · ") : ""), event.cardId);
+      });
+    }
+    if (match.winner) {
+      add("플레이어 " + (room.seats.findIndex((seat) => seat.side === match.winner) + 1) + " 승리 · 시청자 100,000명 달성");
+    }
+    room.history = [...entries.reverse(), ...(room.history ?? [])].slice(0, 100);
   }
 
   function publishCollab(room, result, sourceSlotId, slotId) {

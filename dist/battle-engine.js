@@ -261,6 +261,15 @@ class BroadcastMatch {
     return Math.max(0, total);
   }
 
+  movementReason(side, slot) {
+    if (!this.actionReady(side) && this.extraMove !== slot) return "내 행동권에 이동하거나 합방할 수 있어요.";
+    const guest = slot.guest;
+    if (this.broadcastLocked(slot) || guest.lockedUntil >= this.turn) return "효과로 이동과 합방이 제한되어 있어요.";
+    if (guest.moved === this.turn && this.extraMove !== slot) return "이번 턴에 이미 이동하거나 합방했어요.";
+    if (!this.canStartFrom(side, slot)) return "출연한 턴에는 이동하거나 합방할 수 없어요.";
+    return "이동하거나 합방할 수 있는 방송이 없어요.";
+  }
+
   canStartFrom(side, slot) {
     const guest = slot?.guest;
     if (this.extraMove) return this.phase === "main" && !this.contentChoice && !this.afterCollab && this.actor === side && this.extraMove === slot &&

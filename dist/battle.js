@@ -92,7 +92,7 @@ function boardChoice() {
   return {
     summonRestSlot: { hint: "휴식 존에서 가져온 캐릭터가 출연할 방송을 선택하세요.", label: "출연", skip: "선택 마치기" },
     tabiSearchMode: { hint: "퇴장시킬 #뿡댕이 캐릭터를 선택하세요.", label: "퇴장 대상", skip: "#타비만 가져오기" },
-    compassMove: { hint: "이동하거나 합방할 방송을 선택하세요.", label: "이동" },
+    compassMove: { hint: "나침반으로 이동할 방송을 선택하세요. 합방 가능한 방송은 붉게 표시돼요.", label: "이동" },
   }[choice.kind] ?? null;
 }
 
@@ -124,18 +124,19 @@ function drawSide(key) {
     let status = "";
     let highlighted;
     const mark = (action, label) => {
-      highlighted = action;
+      highlighted = label.includes("합방") ? "collab" : label.includes("이동") ? "move" : action;
       return `<button class="slot-target" data-action="${action}" data-side="${key}" ${coordinate} aria-label="${label} 위치 (${x}, ${y})"><span aria-hidden="true">${label}</span></button>`;
     };
     const pending = boardChoice();
     if (pending) {
       if (match.choiceSlots("player").includes(slot)) {
-        status = mark("choose-slot", match.contentChoice.kind === "compassMove" && slot.guest ? "합방" : pending.label);
+        const collab = match.contentChoice.kind === "compassMove" && slot.guest;
+        status = mark("choose-slot", collab ? "합방" : pending.label);
       }
     } else if (target?.type === "appear" && key === "player" && !match.appearError("player", target.index, slot, target.faceDown)) {
       status = mark(target.faceDown ? "face-down" : "appear", target.faceDown ? "뒷면 출연" : "앞면 출연");
     } else if (target?.type === "flip" && target.slot === slot) {
-      status = buttonForSlot("flip", key, slot, "플립 출연");
+      status = mark("flip", "플립 출연");
     } else if (target?.type === "move") {
       if (match.canMove("player", target.side, target.slot, key, slot)) {
         status = mark("move", match.extraMove ? "추가 이동" : "이동");
@@ -146,7 +147,7 @@ function drawSide(key) {
       status = mark("content", match.players.player.hand[target.index].effects?.[0]?.ref === "content.lasting.buffTagTensionAndHp" ? "콘텐츠 설치" : "대상 선택");
     } else if (target?.type === "effect" && (target.source
         ? match.characterPublicTargets("player", target.source).includes(slot) : !match.effectError("player", null, slot))) {
-      status = mark("effect", "대상 선택");
+      status = mark("effect", target.label ?? "효과 대상");
     }
     const broadcast = cardButton(slot.broadcast.id, false, `data-platform-owner="${key}"`, false, "slot-broadcast-card");
     const content = slot.content
@@ -156,7 +157,9 @@ function drawSide(key) {
     if (match.broadcastLocked(slot)) labels.push("이동·퇴장 방지");
     if (match.collabSilenced(slot)) labels.push("합방 전후 효과 제한");
     const locked = labels.length ? `<span class="slot-lock">${labels.join(" · ")}</span>` : "";
-    return `<div class="slot occupied${highlighted ? " can-target" : ""}" ${coordinate} data-target-kind="${highlighted ?? ""}">
+    const isSource = pending ? match.contentChoice.source === slot || Boolean(slot.id && match.contentChoice.sourceSlotId === slot.id)
+      : target?.slot === slot || target?.source === slot;
+    return `<div class="slot occupied${highlighted ? " can-target" : ""}" ${coordinate} data-target-kind="${highlighted ?? ""}"${isSource ? " data-action-source" : ""}>
       <div class="slot-art">${broadcast}${content}${character}</div>
       ${stats}${locked}${status ? `<div class="slot-controls">${status}</div>` : ""}
     </div>`;
@@ -179,41 +182,56 @@ function showTab(isLog) {
   byId("log-tab").setAttribute("aria-pressed", isLog);
 }
 
+function viewerShortage(cost) {
+  const missing = cost - match.players.player.viewers;
+  return missing > 0 ? `시청자 ${format(missing)}명이 더 필요해요.` : "";
+}
+
 function detailAction(card, source) {
   if (!source || (source.slot && (source.slot.guest?.side !== "player" || source.slot.guest.card !== card))) return "";
   const { index, slot, idol } = source;
   if (index !== undefined && match.players.player.hand[index] !== card) return "";
+  const reasons = online ? snapshot.private.detailReasons : null;
+  const unavailable = online && snapshot.disconnected.length ? "연결이 복구되면 다시 행동할 수 있어요."
+    : !match.actionReady("player") ? "내 행동권에 사용할 수 있어요." : "";
   if (index !== undefined && card.kind === "Character") {
-    const choices = [true, false].flatMap((faceDown) =>
-      match.players.player.slots.some((candidate) => !match.appearError("player", index, candidate, faceDown))
-        ? [`<button class="primary" data-appearance-mode="${faceDown ? "back" : "front"}" aria-pressed="${target?.type === "appear" && target.index === index && target.faceDown === faceDown}">${faceDown ? "뒷면 출연" : "앞면 출연"}</button>`] : []);
-    return choices.length ? `<div class="detail-action appearance-modes">${choices.join("")}</div>` : "";
+    if (unavailable) return `<div class="detail-action"><p>${unavailable}</p></div>`;
+    const empty = match.players.player.slots.filter((candidate) => candidate.broadcast && !candidate.guest);
+    const modes = [true, false].map((faceDown) => {
+      const label = faceDown ? "뒷면 출연" : "앞면 출연";
+      const enabled = empty.some((candidate) => !match.appearError("player", index, candidate, faceDown));
+      if (enabled) return `<button class="primary" data-appearance-mode="${faceDown ? "back" : "front"}" aria-pressed="${target?.type === "appear" && target.index === index && target.faceDown === faceDown}">${label}</button>`;
+      const reason = !empty.length ? "방송이 설치된 빈 자리가 없어요."
+        : faceDown ? (online ? reasons?.lastFaceDownTurn : match.players.player.lastFaceDownTurn) === match.turn
+          ? "이번 턴에 이미 뒷면 출연했어요."
+          : card.appearCost >= 10000 ? "출연 코스트가 10,000 미만이어야 해요." : "빈 방송에서 뒷면 출연이 제한돼요."
+          : viewerShortage(card.appearCost) || (online ? "지금은 앞면 출연할 수 없어요." : match.appearError("player", index, empty[0]));
+      return `<p><strong>${label}</strong> · ${reason}</p>`;
+    });
+    return `<div class="detail-action appearance-modes">${modes.join("")}</div>`;
   }
-  if (index !== undefined && card.kind !== "Content") return "";
-  const action = index !== undefined ? "카드 사용" : "효과 사용";
+
+  const isFlip = slot?.guest?.faceDown;
+  const isContent = index !== undefined && card.kind === "Content";
+  const hasActive = [...(card.effects ?? []), ...(card.active ?? [])].some(({ timing }) => timing === "CharacterActive" || timing === "IdolActive");
+  if (source.passive || (!isContent && !isFlip && !hasActive)) return "";
   const candidates = match.allSlots();
-  let error = "";
-  if (source.passive) {
-    error = "설치 중 자동으로 적용되는 효과입니다.";
-  } else if (!match.actionReady("player")) {
-    error = "현재 행동권에서 사용할 수 없습니다.";
-  } else if (index !== undefined) {
-    if (!candidates.some((target) => !match.contentError("player", index, target))) {
-      error = match.contentError("player", index);
-    }
-  } else if (slot?.guest?.faceDown) {
-    error = match.flipError("player", slot);
-  } else if (idol || slot?.guest?.side === "player") {
+  let error = unavailable;
+  if (isContent && card.contentType === "Collab") {
+    error = "카드에 표시된 합방 타이밍에 사용할 수 있어요.";
+  } else if (!error && isContent && ![null, ...candidates].some((candidate) => !match.contentError("player", index, candidate))) {
+    error = viewerShortage(card.cost) || (online ? reasons?.hand[index] : match.contentError("player", index));
+  } else if (!error && isFlip && match.flipError("player", slot)) {
+    error = viewerShortage(card.appearCost) || (online ? reasons?.slots[slot.id]?.effect : match.flipError("player", slot));
+  } else if (!error && !isContent && !isFlip) {
     const canUse = slot ? (online ? snapshot.private.characterEffects.includes(slot.id) : match.canUseCharacterEffect("player", slot))
-      : !match.effectError("player", null, null) || candidates.some((target) => !match.effectError("player", null, target));
-    if (!canUse) {
-      error = match.effectError("player", slot ?? null);
-    }
-  } else {
-    return "";
+      : [null, ...candidates].some((candidate) => !match.effectError("player", null, candidate));
+    if (!canUse) error = viewerShortage(card.activeCost ?? 0) ||
+      (online ? (slot ? reasons?.slots[slot.id]?.effect : reasons?.idol) : match.effectError("player", slot ?? null)) ||
+      "현재 효과를 적용할 수 있는 대상이 없어요.";
   }
-  if (online && error) return "";
-  return `<div class="detail-action"><button class="primary" data-use-detail ${error ? "disabled" : ""}>${action}</button>${error ? `<p>${error}</p>` : ""}</div>`;
+  const action = isContent ? "카드 사용" : isFlip ? "플립 출연" : "효과 사용";
+  return `<div class="detail-action">${error ? `<p><strong>${action}</strong> · ${error}</p>` : `<button class="primary" data-use-detail>${action}</button>`}</div>`;
 }
 
 function showCard(id, source = null, openTab = true) {
@@ -232,7 +250,10 @@ function showCard(id, source = null, openTab = true) {
   const effects = [...(card.effects ?? []), ...(card.active ?? []), ...(card.passive ?? [])];
   byId("detail").innerHTML = `<button type="button" class="detail-preview" aria-label="${card.name} 카드 이미지 확대" aria-haspopup="dialog"><img src="${art(id)}" alt=""></button><small class="kind">${kind[card.kind]} · ${card.rarity} ${(card.charm ?? []).join(" / ")}</small><h1>${card.name}</h1><dl>${stats.map(([name, value, original]) => `<div><dt>${name}</dt><dd>${original === undefined ? format(value) : statValue(value, original)}</dd></div>`).join("")}</dl><p class="tags">${(card.hashtags ?? []).join(" ")}</p><div class="effects">${effects.map((effect) => `<p>${formatEffectText(effect)}</p>`).join("")}</div>${detailAction(card, source)}`;
   document.querySelectorAll("[data-card]").forEach((button) => {
-    button.setAttribute("aria-pressed", button.dataset.card === id);
+    const handIndex = button.dataset.handIndex;
+    const pressed = handIndex !== undefined && source?.index !== undefined
+      ? Number(handIndex) === source.index : button.dataset.card === id;
+    button.setAttribute("aria-pressed", pressed);
   });
   if (openTab) showTab(false);
   if (tutorial) {
@@ -284,6 +305,48 @@ function presentationFrame() {
 
 let previousFrame;
 let presentedVersion;
+function responseStatus() {
+  const kind = online ? snapshot.contentSelectionKind : match.contentChoice?.kind;
+  const chooser = online ? snapshot.contentSelectionPlayerId ?? snapshot.selectionPlayerId : match.contentChoice?.side;
+  if (!chooser) return null;
+  const mine = chooser === (online ? snapshot.selfId : "player");
+  const task = ({
+    forcedSummon: "출연할 방송 선택", forcedFlip: "플립 출연 확인", summonRestSlot: "출연할 방송 선택",
+    summonRest: "휴식 존 카드 선택", compassMove: "이동·합방 대상 선택", tabiSearchMode: "퇴장 대상 선택",
+    discard: "휴식 존에 보낼 카드 선택", return: "덱으로 돌려보낼 카드 선택",
+    search: "가져올 카드 선택", peek: "공개된 카드 확인", peekOrder: "카드 순서 선택", preCollab: "합방 전 효과 선택",
+  })[kind] ?? "합방 후 콘텐츠 선택";
+  return { mine, task };
+}
+
+function renderHistory() {
+  const entries = online ? snapshot.history ?? [] : match.log;
+  const history = byId("history");
+  if (online && history.dataset.version === String(snapshot.version)) return;
+  if (online) history.dataset.version = String(snapshot.version);
+  history.replaceChildren(...entries.map((entry) => {
+    const item = document.createElement("li");
+    if (typeof entry === "string") {
+      item.textContent = entry;
+      return item;
+    }
+    const card = cards.get(entry.cardId);
+    if (!card) {
+      item.textContent = entry.text;
+      return item;
+    }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.historyCard = card.id;
+    button.textContent = card.name;
+    const quotedName = `‘${card.name}’`;
+    const index = entry.text.indexOf(quotedName);
+    if (index === -1) item.append(button, " " + entry.text);
+    else item.append(entry.text.slice(0, index), button, entry.text.slice(index + quotedName.length));
+    return item;
+  }));
+}
+
 function render() {
   const present = !online || presentedVersion !== snapshot.version;
   const before = present && battlePresentation.capture();
@@ -300,21 +363,23 @@ function render() {
     target = { type: "move", side, slot, hint: "탐험가 타비 · 첫 이동 완료. 인접한 방송으로 한 번 더 이동하거나 합방할 수 있어요." };
   }
   byId("round").textContent = String(match.turn).padStart(2, "0");
-  byId("owner").textContent = match.phase === "finished" ? "대전 종료" : myAction ? "내 턴" : "상대 턴";
+  const response = responseStatus();
+  byId("owner").textContent = match.phase === "finished" ? "대전 종료"
+    : online && snapshot.disconnected.length ? "재접속 대기"
+    : response ? (response.mine ? "내 응답" : "상대 응답 대기")
+    : myAction ? "내 행동권" : "상대 행동권";
   byId("battle-source").textContent = (online ? "온라인 · " : tutorial ? "튜토리얼 · " : "") + (match.phase === "setup" ? "방송 설치" : "본게임");
   const end = byId("end");
-  end.textContent = match.phase === "finished" ? "대전 종료" : !myAction ? "상대 턴" :
+  end.textContent = match.phase === "finished" ? "대전 종료" : response ? (response.mine ? "내 응답" : "응답 대기") : !myAction ? "상대 행동권" :
     match.phase === "setup" ? "방송 설치" : match.extraMove ? "이동 마치기" : "패스";
   end.disabled = (online && !snapshot.private.finishAction) || !myAction || match.phase !== "main" || Boolean(match.afterCollab || match.contentChoice);
   byId("turn-control").dataset.turn = match.phase === "finished" ? "" : match.actor;
-  byId("history").replaceChildren(...match.log.map((message) => {
-    const item = document.createElement("li");
-    item.textContent = message;
-    return item;
-  }));
+  renderHistory();
   const choice = boardChoice();
   const note = byId("match-note");
-  note.textContent = choice?.hint ?? target?.hint ?? match.log[0] ?? "";
+  note.textContent = choice?.hint ?? (response
+    ? (response.mine ? "진행해 주세요 · " + response.task : "상대 응답 대기 · " + response.task)
+    : target?.hint ?? match.log[0]) ?? "";
   if (choice?.skip) {
     const skip = document.createElement("button");
     skip.type = "button";
@@ -503,13 +568,14 @@ function selectBattleCard(button) {
     if (slot.guest?.side === "player" && match.phase === "main" && match.actor === "player" && !match.usedAction) {
       if (slot.guest.faceDown) {
         const error = match.flipError("player", slot);
-        target = error ? { hint: error } : { type: "flip", slot,
+        target = error ? { hint: viewerShortage(slot.guest.card.appearCost) || (online ? snapshot.private.detailReasons?.slots[slot.id]?.effect ?? error : error), slot } : { type: "flip", slot,
           hint: `시청자 ${format(slot.guest.card.appearCost)}명을 사용해 플립 출연합니다.` };
       } else {
         const canMove = Object.entries(match.players).some(([key, side]) =>
           side.slots.some((to) => match.canMove("player", slotSide, slot, key, to) || match.canCollab("player", slotSide, slot, key, to)));
         target = canMove ? { type: "move", side: slotSide, slot, hint: "이동 또는 합방할 방송 슬롯을 선택하세요." }
-          : { hint: "현재 이동할 수 있는 방송 슬롯이 없습니다." };
+          : { hint: online ? snapshot.private.detailReasons?.slots[slot.id]?.movement || "지금은 이동하거나 합방할 수 없어요."
+            : match.movementReason("player", slot), slot };
       }
     }
   }
@@ -568,7 +634,7 @@ function useDetail() {
     }
     return;
   } else {
-    target = { type: "effect", source: null, hint: "효과를 적용할 캐릭터를 선택하세요." };
+    target = { type: "effect", source: null, label: "회복 대상", hint: "효과를 적용할 캐릭터를 선택하세요." };
   }
   render();
 }
@@ -1020,6 +1086,12 @@ byId("broadcast-setup").addEventListener("keydown", (event) => {
     closeSetup(true);
   }
 });
+byId("history").addEventListener("click", (event) => {
+  const cardId = event.target.closest("[data-history-card]")?.dataset.historyCard;
+  if (!cardId) return;
+  showCard(cardId);
+  byId("detail").querySelector(".detail-preview")?.focus();
+});
 const cardPreview = byId("card-preview");
 byId("detail").addEventListener("click", (event) => {
   if (!event.target.closest(".detail-preview") || cardPreview.open) return;
@@ -1122,7 +1194,7 @@ function onlineStatus() {
   notice.hidden = !notice.textContent;
 }
 
-function onlineHistory(next, previous) {
+function onlineStatusMessage(next, previous) {
   if (next.phase === "finished") return "대전이 종료되었습니다.";
   if (next.disconnected.length) return "상대의 재접속을 기다리고 있습니다.";
   const reaction = next.lastReaction;
@@ -1155,12 +1227,11 @@ function applyOnline(next) {
   const oldSlot = detailSource?.slot;
   const handId = previous?.private.hand[detailSource?.index]?.instanceId;
   const idol = detailSource?.idol;
-  const oldLog = match?.log ?? [];
   snapshot = next;
   if (!previous && !next.selectionPlayerId) collabVersion = next.lastCollab?.version;
   match = projectOnlineBattle(next, cards);
-  const note = onlineHistory(next, previous);
-  match.log = note === oldLog[0] ? oldLog : [note, ...oldLog].slice(0, 40);
+  const note = onlineStatusMessage(next, previous);
+  match.log = [note];
   target = null;
   const handIndex = handId ? next.private.hand.findIndex(({ instanceId }) => instanceId === handId) : -1;
   detailSource = oldSlot ? { slot: match.positions.get(oldSlot.id)?.slot }

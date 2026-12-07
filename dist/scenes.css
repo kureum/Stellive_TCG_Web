@@ -335,3 +335,23 @@
 .rest-viewer-change[data-direction="down"], .collab-beat[data-viewer-change="down"] {color:#9b2648}
 .rest-viewer-change[data-direction="down"] {background:#fff0f5;border-color:#eba7bd}
 .collab-beat[data-viewer-change="up"] {color:#156845}
+
+.battle-page .slot[data-action-source] {
+  outline: 2px solid #7653bf;
+  outline-offset: -3px;
+}
+.battle-page .detail-action p {color:#4d4168}
+.battle-page .appearance-modes p {flex-basis:100%;margin:2px 0}
+.battle-page [data-history-card] {
+  padding:0;border:0;background:none;color:#513590;font:inherit;font-weight:800;
+  text-decoration:underline;text-underline-offset:3px;cursor:pointer;
+}
+#tutorial-guide footer {gap:8px}
+#tutorial-review-open {margin-inline-end:auto;pointer-events:auto}
+#tutorial-review-open[hidden] {display:none}
+#tutorial-review {
+  width:min(900px, calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);
+  background:#f8f4ff;color:#2d2246;overflow:auto;
+}
+#tutorial-review nav {display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+#tutorial-review nav [aria-pressed=true] {background:#e8ddff;border-color:#7653bf}

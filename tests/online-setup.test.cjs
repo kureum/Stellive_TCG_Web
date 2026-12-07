@@ -138,6 +138,10 @@ test("two independent HTTP sessions share setup and turns without receiving each
   assert.deepEqual(hidden.private.faceDown[0].card.instanceId, cardInstanceId);
   const observer = await snapshot(follower);
   assert.deepEqual(observer.participants, hidden.participants);
+  assert.deepEqual(observer.history, hidden.history);
+  assert.match(observer.history[0].text, /^플레이어 [12] 뒷면 출연$/);
+  assert.equal(observer.history[0].cardId, null);
+  assert.equal(observer.private.detailReasons.slots[slotId], undefined);
   assert.deepEqual(slotIn(observer).character, { faceDown: true });
   assert.ok(!JSON.stringify(observer).includes(cardInstanceId));
   await submit(lead, "flipAppearance", hidden.version, { slotId }, 409);
@@ -254,6 +258,12 @@ test("movement and collab stay authoritative across follow-up, replay, reconnect
   const used = await act(b, "useCollabContent", { cardInstanceId: chosen.instanceId }, 200, requestId, version);
   const replay = await act(b, "useCollabContent", { cardInstanceId: chosen.instanceId }, 200, requestId, version);
   assert.equal(replay.appliedVersion, used.appliedVersion);
+  const history = used.state.history;
+  assert.deepEqual(replay.state.history, history);
+  assert.deepEqual((await get(a)).history, history);
+  assert.deepEqual(history.find(({ cardId }) => cardId === chosen.cardId), {
+    text: "사용 → 체력 1 → 2", cardId: chosen.cardId, turn: used.state.turn,
+  });
   assert.equal(participant(replay.state, b).viewers, costBefore - 5000);
   assert.equal(participant(replay.state, b).rest.filter((card) => card.instanceId === chosen.instanceId).length, 1);
   assert.equal((await get(b)).version, used.appliedVersion);
@@ -1079,6 +1089,7 @@ test("Rico defends with Villain Alert and only the retired attacker can see sear
   while (state.turn < 5) await finish();
   await act(b, "collab", { sourceSlotId: center(b), slotId: center(a) });
   assert.equal(state.contentSelectionPlayerId, a.state.selfId);
+  assert.equal(state.contentSelectionKind, "preCollab");
   assert.equal(state.private.contentChoice, null);
   const defender = await get(a);
   const alert = defender.private.contentChoice.cards.find(({ cardId }) => cardId === "CNTS-STR018");
