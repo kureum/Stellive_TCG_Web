@@ -36,6 +36,9 @@ byId("presets").innerHTML = inspected.map((entry, index) => {
   const counts = entry ? `방송 ${entry.groups.Broadcast.length} / 9 · 메인 ${entry.groups.Main.length} / 40` : "";
   return `<button class="preset-row" data-preset="${index}">${image}<span><strong>프리셋 ${index + 1}${idol ? " · " + idol.name : ""}</strong><small>${status}</small></span><span class="preset-count">${counts}</span></button>`;
 }).join("") + '<button class="preset-row" data-preset="-1"><span class="preset-slot" aria-hidden="true">✦</span><span><strong>검수용 대전</strong><small>검수용 덱</small></span></button>';
+for(const p of window.playerDecks?.presets ?? []){
+  byId("presets").querySelector('[data-preset="'+p.slot+'"] strong').textContent=p.name;
+}
 byId("presets").addEventListener("click", (event) => {
   const button = event.target.closest("[data-preset]");
   if (!button) return;

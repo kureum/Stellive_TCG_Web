@@ -8,6 +8,8 @@ const deckRules = (() => {
   const compatible = (card, idol) => !!idol?.charm?.length &&
     (card.charm ?? []).some((charm) => charm === "Free" || idol.charm.includes(charm));
   function readPresets(cards) {
+    if(globalThis.playerDecks) return Array.from({length:5},(_,slot)=>
+      globalThis.playerDecks.presets.find(p=>p.slot===slot)?.ids.filter(id=>cards.has(id)) ?? null);
     try {
       const saved = JSON.parse(localStorage.getItem(key));
       return Array.from({ length: 5 }, (_, index) =>

@@ -5,11 +5,18 @@ const { readFileSync } = require("node:fs");
 const { resolve } = require("node:path");
 const { createMatchStore, MatchError } = require("./matches.cjs");
 
+const { createAuth, configuredAuth } = require("./auth.cjs");
+const { createPlayers } = require("./players.cjs");
+
 const dist = resolve(__dirname, "../dist");
 const catalog = JSON.parse(readFileSync(resolve(dist, "cards.js"), "utf8")
   .replace(/^const catalog = /, "").trim().replace(/;$/, ""));
 const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
 const files = new Map([
+  ["/player/presets.js", ["player/presets.js", "text/javascript"]],
+  ["/player/", ["player/index.html", "text/html"]],
+  ["/player/player.js", ["player/player.js", "text/javascript"]],
+  ["/player/player.css", ["player/player.css", "text/css"]],
   ["/online/", [resolve(__dirname, "preview/index.html"), "text/html"]],
   ["/online/online.js", [resolve(__dirname, "preview/online.js"), "text/javascript"]],
   ["/", ["index.html", "text/html"]],
@@ -53,8 +60,9 @@ async function readBody(request) {
   }
 }
 
-function createMatchServer({ random, now } = {}) {
+function createMatchServer({ random, now, auth } = {}) {
   const store = createMatchStore(cards, random, now);
+  const players = auth && createPlayers(auth.db, cards, now);
   const server = createServer(async (request, response) => {
     try {
       const { pathname } = new URL(request.url, "http://localhost");
@@ -62,9 +70,16 @@ function createMatchServer({ random, now } = {}) {
       if (method === "GET" && pathname === "/healthz") {
         return send(response, 200, { status: "ok" });
       }
-      if (method === "GET" && ["/online", "/lobby", "/battle", "/deck"].includes(pathname)) {
+      if (method === "GET" && ["/player", "/online", "/lobby", "/battle", "/deck"].includes(pathname)) {
         response.writeHead(302, { Location: pathname + "/", "Cache-Control": "no-store" });
         return response.end();
+      }
+      if (pathname.startsWith("/api/player/")) {
+        if (!auth) return send(response, 503, { error: "disabled" });
+        const action = pathname.slice("/api/player/".length);
+        const body = await readBody(request);
+        const result = await auth.handle(request, response, action, body);
+        return send(response, 200, result.ok ? result : players.handle(result.user, action, body));
       }
       const token = request.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
       if (pathname === "/api/matches" && method === "POST") {
@@ -100,20 +115,25 @@ function createMatchServer({ random, now } = {}) {
     }
   });
   server.on("listening", () => {
-    const timer = setInterval(store.sweep, 1_000);
+    const timer = setInterval(() => {
+      store.sweep();
+      try { players?.sweep(); } catch (error) { console.error("Settlement failed", error.code); }
+    }, 1_000);
     timer.unref();
     server.once("close", () => clearInterval(timer));
   });
   return server;
 }
 
-if (require.main === module) {
+async function main() {
   const port = Number(process.env.PORT ?? process.env.STELLIVE_PORT ?? 3000);
   const host = process.env.STELLIVE_HOST ?? (process.env.PORT ? "0.0.0.0" : "127.0.0.1");
-  const server = createMatchServer();
+  const config = configuredAuth();
+  const server = createMatchServer({ auth: config && await createAuth(config) });
   server.listen(port, host, () => console.log(`Stellive match server listening on ${host}:${server.address().port}`));
   for (const signal of ["SIGTERM", "SIGINT"]) {
     process.once(signal, () => server.close());
   }
 }
+if (require.main === module) main();
 module.exports = { createMatchServer };

@@ -13,6 +13,19 @@ const sample = [
 let saved = deckRules.readPresets(cards).map((list, index) => list ?? (index === 0 ? sample : []));
 const drafts = saved.map((list) => [...list]);
 let preset = 0;
+const account=window.playerDecks;
+const titles=Array.from(byId("preset").options,(option,i)=>{
+  option.textContent=account?.presets.find(p=>p.slot===i)?.name ?? option.textContent;
+  return option.textContent;
+});
+const titleInput=document.createElement("input");
+if(account){
+ titleInput.maxLength=32;
+ titleInput.setAttribute("aria-label","계정 프리셋 이름");
+ titleInput.value=titles[0];
+ titleInput.oninput=()=>titles[preset]=titleInput.value;
+ byId("preset").parentElement.after(titleInput);
+}
 let selected = "IDOL-STL04";
 let kindFilter = "";
 
@@ -104,6 +117,7 @@ byId("search").addEventListener("input", drawLibrary);
 byId("charm").addEventListener("change", drawLibrary);
 byId("preset").addEventListener("change", (event) => {
   preset = Number(event.target.value);
+  titleInput.value=titles[preset];
   byId("feedback").textContent = "";
   drawDraft();
 });
@@ -132,7 +146,20 @@ byId("add").addEventListener("click", () => {
   byId("feedback").textContent = cards.get(selected).name + " 한 장을 추가했습니다.";
   drawDraft();
 });
-byId("save").addEventListener("click", () => {
+byId("save").addEventListener("click", async () => {
+  if(account){
+    const slot=preset,name=titles[slot].trim();
+    byId("save").disabled=true;
+    try{
+      const r=await fetch("/api/player/preset",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({owner:account.id,slot,name,ids:deck()})});
+      if(!r.ok) throw Error();
+      byId("preset").options[slot].textContent=name;
+      byId("feedback").textContent=name+" · 계정에 저장했습니다.";
+    }catch{byId("feedback").textContent="저장 실패 · 이름과 로그인 상태를 확인하세요."}
+    finally{byId("save").disabled=false}
+    return;
+  }
   try {
     const next = saved.map((list, index) => index === preset ? [...deck()] : list);
     localStorage.setItem(storageKey, JSON.stringify(next));
