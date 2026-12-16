@@ -14,22 +14,11 @@ function configuredAuth() {
     ADMIN_CODE: adminCode,
     BETTER_AUTH_SECRET: secret,
     PLAYER_DB: file,
-    SMTP_URL,
-    MAIL_FROM,
   } = process.env;
   if (!process.env.APP_ORIGIN && !file && !secret && !adminCode) return;
-  if (!file || !!SMTP_URL !== !!MAIL_FROM)
-    throw Error("Configure PLAYER_DB and supply both mail settings or neither");
-  if (!SMTP_URL) return { origin, secret, file, adminCode };
-  const transport = require("nodemailer").createTransport(SMTP_URL);
-  return {
-    origin,
-    secret,
-    file,
-    adminCode,
-    deliver: ({ to, subject, url }) =>
-      transport.sendMail({ from: MAIL_FROM, to, subject, text: subject + "\n" + url }),
-  };
+  if (!file) throw Error("Configure PLAYER_DB");
+  const deliver = require("./mail.cjs").mailDelivery(process.env);
+  return { origin, secret, file, adminCode, deliver };
 }
 
 async function createAuth({ origin, secret, file, deliver, adminCode, adminHash }) {
@@ -83,6 +72,14 @@ async function createAuth({ origin, secret, file, deliver, adminCode, adminHash 
   }
   async function handle(req, res, action, body) {
     const headers = fromNodeHeaders(req.headers);
+    const peer = req.socket.remoteAddress;
+    // Only the local Nginx service is allowed to supply the client IP.
+    const ip =
+      process.env.STAGE_LOCAL_PROXY === "1" &&
+      peer === "127.0.0.1" &&
+      require("node:net").isIP(headers.get("x-real-ip") || "")
+        ? headers.get("x-real-ip")
+        : peer;
     if (
       req.method !== "POST" ||
       headers.get("origin") !== origin ||
@@ -94,7 +91,7 @@ async function createAuth({ origin, secret, file, deliver, adminCode, adminHash 
     const password = typeof body.password === "string" ? body.password : "";
     const token = typeof body.token === "string" ? body.token : "";
     if (action === "admin") {
-      limit("admin:" + req.socket.remoteAddress, 5);
+      limit("admin:" + ip, 5);
       limit("admin-global", 30);
       await admin.verify(body.code);
       const response = await api.enterStage({ headers, asResponse: true });
@@ -115,7 +112,7 @@ async function createAuth({ origin, secret, file, deliver, adminCode, adminHash 
       ["logout", [api.signOut, { body: {} }]],
     ]);
     if (routes.has(action)) {
-      limit("ip:" + req.socket.remoteAddress, 60);
+      limit("ip:" + ip, 60);
       if (email) limit("email:" + email, 12);
       const [fn, args] = routes.get(action);
       const response = await fn({ ...args, headers, asResponse: true });

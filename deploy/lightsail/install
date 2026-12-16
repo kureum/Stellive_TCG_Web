@@ -1,0 +1,43 @@
+#!/bin/bash
+# Initial setup for a new Ubuntu 24.04 x86_64 Lightsail instance only.
+set -euo pipefail
+: "${STAGE_IP:?}" "${STAGE_REV:?}" "${STAGE_SENDER:?}"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq ca-certificates nginx git curl xz-utils snapd cron openssl
+systemctl enable --now nginx cron
+snap wait system seed.loaded
+snap install --classic certbot
+install -d -m 755 /etc/letsencrypt/renewal-hooks/deploy
+printf '#!/bin/sh\nsystemctl reload nginx\n' > /etc/letsencrypt/renewal-hooks/deploy/dreamers
+chmod 755 /etc/letsencrypt/renewal-hooks/deploy/dreamers
+
+work=$(mktemp -d)
+cd "$work"
+curl --retry 3 -fsSLo node.tar.xz https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz
+echo 'e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17  node.tar.xz' | sha256sum -c -
+tar -xJf node.tar.xz --strip-components=1 -C /usr/local
+useradd --system --user-group --home-dir /var/lib/dreamers --shell /usr/sbin/nologin dreamers
+install -d -m 700 -o dreamers -g dreamers /var/lib/dreamers
+git init -q /opt/dreamers
+cd /opt/dreamers
+git fetch --depth 1 https://github.com/kureum/Stellive_TCG_Web.git "$STAGE_REV"
+git checkout -q --detach "$STAGE_REV"
+npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+install -d -m 700 /etc/dreamers
+umask 077
+{
+ printf 'APP_ORIGIN=https://%s\n' "$STAGE_IP"
+ printf 'GMAIL_ADDRESS=%s\n' "$STAGE_SENDER"
+ printf 'PLAYER_DB=/var/lib/dreamers/player.sqlite\n'
+ printf 'BETTER_AUTH_SECRET=%s\n' "$(openssl rand -hex 32)"
+} > /etc/dreamers/server
+umask 022
+install -m 644 deploy/lightsail/dreamers.service /etc/systemd/system/
+for command in configure https backup; do
+  install -m 750 "deploy/lightsail/$command" "/usr/local/sbin/dreamers-$command"
+done
+printf '15 18 * * * root /usr/local/sbin/dreamers-backup\n' > /etc/cron.d/dreamers
+systemctl daemon-reload
+systemctl enable --now dreamers
+/usr/local/sbin/dreamers-https "$STAGE_IP"

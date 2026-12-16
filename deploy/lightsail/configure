@@ -1,0 +1,29 @@
+#!/bin/bash
+# Run inside the Lightsail console SSH session. Secrets never enter user data.
+set -euo pipefail
+umask 077
+conf=/etc/dreamers
+case "${1:-}" in
+ admin)
+   read -rsp 'Administrator code (16-128 ASCII letters or numbers): ' code; echo
+   [[ $code =~ ^[a-zA-Z0-9]{16,128}$ ]] || exit 1
+   printf 'ADMIN_CODE=%s\n' "$code" > "$conf/admin.new"
+   mv "$conf/admin.new" "$conf/admin"
+   ;;
+ gmail)
+   address=$(sed -n 's/^GMAIL_ADDRESS=//p' "$conf/server")
+   printf 'Gmail sender: %s\n' "$address"
+   read -rsp 'Google app password: ' password; echo
+   password=${password//[[:space:]]/}
+   cd /opt/dreamers
+   printf %s "$password" | /usr/local/bin/node -e '
+      const mail=require("./server/mail.cjs");
+      const smtp=require("nodemailer").createTransport(mail.gmailOptions(process.argv[1],require("fs").readFileSync(0,"utf8")));
+      smtp.verify().then(()=>console.log("SMTP verified")).catch(()=>{console.error("SMTP verification failed");process.exitCode=1});
+   ' "$address"
+   printf 'GMAIL_APP_PASSWORD=%s\n' "$password" > "$conf/mail.new"
+   mv "$conf/mail.new" "$conf/mail"
+   ;;
+ *) echo "Usage: sudo dreamers-configure admin|gmail"; exit 2;;
+esac
+systemctl restart dreamers

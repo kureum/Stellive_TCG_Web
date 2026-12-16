@@ -63,3 +63,7 @@ assets에는 위치와 무관하게 정렬된 ID만 담는다. faces는 공개�
 `GET /api/player/config`는 메일 기능의 활성 여부만 반환한다. SMTP_URL과 MAIL_FROM을 모두 생략하면 가입·인증 메일 재발송·비밀번호 찾기는 중지되고 기존 로그인과 관리자 로그인을 사용할 수 있다.
 
 닉네임 후보는 [공식 소속 명단](https://stellive.me/talents)의 14개 개별 프로필에 적힌 팬네임을 사용한다. [설정 파일](../server/nicknames.json)에 출처와 아티스트 이름을 함께 기록했다. 명단 변경 시 fandoms를 갱신하면 서버 검증과 선택 목록에 함께 반영된다.
+
+## AWS용 Gmail 발송
+
+[Lightsail 서버 설치와 메일 설정](LIGHTSAIL.md)을 따른다. GMAIL_ADDRESS만 지정하면 메일은 비활성 상태다. GMAIL_APP_PASSWORD 설정 시 해당 주소를 발신자로 사용한다. 기존 SMTP_URL과 MAIL_FROM은 다른 SMTP 서버를 위한 설정이며 Gmail 전용 방식과 동시에 사용할 수 없다.

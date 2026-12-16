@@ -1,0 +1,28 @@
+[Unit]
+Description=Dreamers Stage TCG
+After=network-online.target
+
+[Service]
+User=dreamers
+Group=dreamers
+WorkingDirectory=/opt/dreamers
+Environment=NODE_ENV=production
+Environment=STAGE_LOCAL_PROXY=1
+Environment=STELLIVE_HOST=127.0.0.1
+Environment=STELLIVE_PORT=3000
+EnvironmentFile=/etc/dreamers/server
+EnvironmentFile=-/etc/dreamers/admin
+EnvironmentFile=-/etc/dreamers/mail
+ExecStart=/usr/local/bin/node server/index.cjs
+Restart=on-failure
+RestartSec=5
+StateDirectory=dreamers
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

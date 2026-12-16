@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+dir=/var/backups/dreamers
+install -d -m 700 "$dir"
+/usr/local/bin/node /opt/dreamers/server/backup.cjs /var/lib/dreamers/player.sqlite "$dir"
