@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+services:
+  - type: web
+    name: stellive-tcg-web
+    runtime: node
+    repo: https://github.com/kureum/Stellive_TCG_Web
+    branch: feature/player-memory
+    region: singapore
+    plan: starter
+    numInstances: 1
+    buildCommand: npm ci && npm test
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeployTrigger: off
+    disk:
+      name: player-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: PLAYER_DB
+        value: /var/data/player.sqlite
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: ADMIN_CODE
+        sync: false

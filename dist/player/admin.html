@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>관리자 로그인 · Dreamers’ Stage</title>
+    <link rel="stylesheet" href="../battle.css" />
+    <link rel="stylesheet" href="../scenes.css" />
+    <link rel="stylesheet" href="../player/player.css" />
+    <script defer src="../player/admin.js"></script>
+  </head>
+  <body class="scene-page">
+    <header class="top site-top">
+      <a class="site-brand" href="../"><span>✦</span> DREAMERS’ STAGE</a>
+      <nav class="battle-nav"><a href="../player/">플레이어 계정</a></nav>
+    </header>
+    <main id="player">
+      <section class="panel">
+        <small>STAGE ADMIN</small>
+        <h1>관리자 로그인</h1>
+        <form id="credentials">
+          <label
+            >관리자 코드<input id="code" required type="password" autocomplete="off" maxlength="128"
+          /></label>
+          <button class="primary">관리자 계정으로 입장</button>
+        </form>
+        <p>입장하면 현재 브라우저의 계정이 전환됩니다. 관리자 세션은 30분 동안 유지됩니다.</p>
+        <p id="notice" role="status"></p>
+      </section>
+    </main>
+  </body>
+</html>

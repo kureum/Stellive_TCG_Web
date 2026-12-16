@@ -2,7 +2,8 @@
 const { randomInt } = require("node:crypto");
 const { MatchError } = require("./matches.cjs");
 const memory = require("./memory.cjs");
-const words = require("./nicknames.json");
+const names = require("./nicknames.json");
+const words = { ...names, nouns: Object.keys(names.fandoms) };
 function createPlayers(db, cards, clock = Date.now) {
   db.exec(`
  CREATE TABLE IF NOT EXISTS profiles(
@@ -87,6 +88,12 @@ function createPlayers(db, cards, clock = Date.now) {
       const g = current(uid);
       const game = g && play(uid, g, "state", {}, now);
       return {
+        admin: user.isAdmin
+          ? {
+              players: get("SELECT count(*) AS n FROM profiles WHERE uid<>?", uid).n,
+              active: get("SELECT count(*) AS n FROM games WHERE expires>?", now).n,
+            }
+          : null,
         game,
         rules: memory.rules,
         id: uid,

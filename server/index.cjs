@@ -13,6 +13,8 @@ const catalog = JSON.parse(readFileSync(resolve(dist, "cards.js"), "utf8")
   .replace(/^const catalog = /, "").trim().replace(/;$/, ""));
 const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
 const files = new Map([
+  ["/admin/", ["player/admin.html", "text/html"]],
+  ["/player/admin.js", ["player/admin.js", "text/javascript"]],
   ["/player/presets.js", ["player/presets.js", "text/javascript"]],
   ["/player/", ["player/index.html", "text/html"]],
   ["/player/player.js", ["player/player.js", "text/javascript"]],
@@ -70,9 +72,12 @@ function createMatchServer({ random, now, auth } = {}) {
       if (method === "GET" && pathname === "/healthz") {
         return send(response, 200, { status: "ok" });
       }
-      if (method === "GET" && ["/player", "/online", "/lobby", "/battle", "/deck"].includes(pathname)) {
+      if (method === "GET" && ["/admin", "/player", "/online", "/lobby", "/battle", "/deck"].includes(pathname)) {
         response.writeHead(302, { Location: pathname + "/", "Cache-Control": "no-store" });
         return response.end();
+      }
+      if (method === "GET" && pathname === "/api/player/config") {
+        return send(response, 200, { mailEnabled: !!auth?.mailEnabled });
       }
       if (pathname.startsWith("/api/player/")) {
         if (!auth) return send(response, 503, { error: "disabled" });

@@ -1,5 +1,70 @@
 {
-  "adjectives": ["졸린", "용감한", "행복한", "수상한", "느긋한", "배고픈", "엉뚱한"],
-  "nouns": ["아르냥", "해둥이", "뿡댕이", "쿠리미"],
-  "unique": false
+  "adjectives": [
+    "졸린",
+    "용감한",
+    "행복한",
+    "수상한",
+    "느긋한",
+    "배고픈",
+    "엉뚱한"
+  ],
+  "unique": false,
+  "fandoms": {
+    "아르냥": {
+      "artist": "아야츠노 유니",
+      "url": "https://stellive.me/yuni"
+    },
+    "바쿠": {
+      "artist": "사키하네 후야",
+      "url": "https://stellive.me/huya"
+    },
+    "해둥이": {
+      "artist": "시라유키 히나",
+      "url": "https://stellive.me/hina"
+    },
+    "마로": {
+      "artist": "네네코 마시로",
+      "url": "https://stellive.me/mashiro"
+    },
+    "피엔나": {
+      "artist": "아카네 리제",
+      "url": "https://stellive.me/lize"
+    },
+    "뿡댕이": {
+      "artist": "아라하시 타비",
+      "url": "https://stellive.me/tabi"
+    },
+    "이나리": {
+      "artist": "텐코 시부키",
+      "url": "https://stellive.me/shibuki"
+    },
+    "쿠리미": {
+      "artist": "아오쿠모 린",
+      "url": "https://stellive.me/rin"
+    },
+    "페토": {
+      "artist": "하나코 나나",
+      "url": "https://stellive.me/nana"
+    },
+    "치코": {
+      "artist": "유즈하 리코",
+      "url": "https://stellive.me/riko"
+    },
+    "부마": {
+      "artist": "시즈키 토아",
+      "url": "https://stellive.me/toa"
+    },
+    "호치": {
+      "artist": "코가네 랑",
+      "url": "https://stellive.me/rang"
+    },
+    "도리": {
+      "artist": "하나요 히요리",
+      "url": "https://stellive.me/hiyori"
+    },
+    "단추": {
+      "artist": "토키노 메리",
+      "url": "https://stellive.me/mary"
+    }
+  }
 }

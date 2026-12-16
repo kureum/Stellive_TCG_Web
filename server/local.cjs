@@ -13,6 +13,8 @@ async function local() {
   const origin = "http://127.0.0.1:" + port;
   const auth = await createAuth({
     origin,
+    adminCode: process.env.ADMIN_CODE,
+    adminHash: existsSync(dir + "/admin.hash") ? readFileSync(dir + "/admin.hash", "utf8") : undefined,
     file: dir + "/local.sqlite",
     secret: readFileSync(key, "utf8"),
     deliver: async ({ to, subject, url }) => {

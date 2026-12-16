@@ -5,27 +5,34 @@ const { getMigrations } = require("better-auth/db/migration");
 const { fromNodeHeaders } = require("better-auth/node");
 const { MatchError } = require("./matches.cjs");
 
+const { hashPassword } = require("better-auth/crypto");
+const { adminAccess } = require("./admin.cjs");
+
 function configuredAuth() {
   const {
-    APP_ORIGIN: origin,
+    APP_ORIGIN: origin = process.env.RENDER_EXTERNAL_URL,
+    ADMIN_CODE: adminCode,
     BETTER_AUTH_SECRET: secret,
     PLAYER_DB: file,
     SMTP_URL,
     MAIL_FROM,
   } = process.env;
-  if (!origin && !file && !secret) return;
-  if (!SMTP_URL || !MAIL_FROM || !file) throw Error("Configure SMTP_URL, MAIL_FROM and PLAYER_DB");
+  if (!process.env.APP_ORIGIN && !file && !secret && !adminCode) return;
+  if (!file || !!SMTP_URL !== !!MAIL_FROM)
+    throw Error("Configure PLAYER_DB and supply both mail settings or neither");
+  if (!SMTP_URL) return { origin, secret, file, adminCode };
   const transport = require("nodemailer").createTransport(SMTP_URL);
   return {
     origin,
     secret,
     file,
+    adminCode,
     deliver: ({ to, subject, url }) =>
       transport.sendMail({ from: MAIL_FROM, to, subject, text: subject + "\n" + url }),
   };
 }
 
-async function createAuth({ origin, secret, file, deliver }) {
+async function createAuth({ origin, secret, file, deliver, adminCode, adminHash }) {
   if (
     !secret ||
     secret.length < 32 ||
@@ -33,6 +40,9 @@ async function createAuth({ origin, secret, file, deliver }) {
     (!/^https:\/\//.test(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
   )
     throw Error("Invalid APP_ORIGIN or BETTER_AUTH_SECRET");
+  if (adminCode && (adminCode.length < 16 || adminCode.length > 128))
+    throw Error("ADMIN_CODE must be 16-128 characters");
+  const admin = adminAccess(adminCode ? await hashPassword(adminCode) : adminHash);
   const db = new DatabaseSync(file);
   db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL");
   const mail =
@@ -45,6 +55,7 @@ async function createAuth({ origin, secret, file, deliver }) {
       });
   const options = {
     database: db,
+    plugins: [admin.plugin],
     baseURL: origin,
     secret,
     emailAndPassword: {
@@ -59,7 +70,9 @@ async function createAuth({ origin, secret, file, deliver }) {
     },
   };
   await (await getMigrations(options)).runMigrations();
-  const { api } = betterAuth(options);
+  const auth = betterAuth(options);
+  await admin.initialize(auth, db);
+  const { api } = auth;
   const limits = new Map();
   function limit(key, max) {
     const now = Date.now();
@@ -80,6 +93,18 @@ async function createAuth({ origin, secret, file, deliver }) {
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body.password === "string" ? body.password : "";
     const token = typeof body.token === "string" ? body.token : "";
+    if (action === "admin") {
+      limit("admin:" + req.socket.remoteAddress, 5);
+      limit("admin-global", 30);
+      await admin.verify(body.code);
+      const response = await api.enterStage({ headers, asResponse: true });
+      if (!response.ok) throw new MatchError(400, "invalid_code");
+      res.setHeader("Set-Cookie", response.headers.getSetCookie());
+      return { ok: true };
+    }
+    if (email.endsWith("@stage.invalid")) throw new MatchError(400, "auth_failed");
+    if (!deliver && ["signup", "resend", "forgot"].includes(action))
+      throw new MatchError(503, "mail_disabled");
     const routes = new Map([
       ["signup", [api.signUpEmail, { body: { email, password, name: "Player" } }]],
       ["login", [api.signInEmail, { body: { email, password } }]],
@@ -101,8 +126,8 @@ async function createAuth({ origin, secret, file, deliver }) {
     const session = await api.getSession({ headers, query: { disableRefresh: true } });
     if (!session?.user.emailVerified) throw new MatchError(401, "login_required");
     limit("user:" + session.user.id, 600);
-    return { user: session.user };
+    return { user: { ...session.user, isAdmin: admin.isAdmin(session.user.id) } };
   }
-  return { db, handle };
+  return { db, handle, mailEnabled: !!deliver };
 }
 module.exports = { createAuth, configuredAuth };

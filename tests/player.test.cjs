@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { createAuth } = require("../server/auth.cjs");
 const { createMatchServer } = require("../server/index.cjs");
 const origin = "http://localhost:3000";
-async function setup(t, now) {
+async function setup(t, now, options = {}) {
   const inbox = [];
   const auth = await createAuth({
     origin,
@@ -12,6 +12,7 @@ async function setup(t, now) {
     deliver: async (m) => {
       inbox.push(m);
     },
+    ...options,
   });
   const server = createMatchServer({ auth, now }).listen(0, "127.0.0.1");
   await require("node:events").once(server, "listening");
@@ -227,4 +228,85 @@ test("disk restart and rollback of an interrupted settlement", async (t) => {
   store.sweep();
   assert.equal(call("me").balance, 20);
   assert.equal(call("me").history.length, 1);
+});
+
+test("code-only administrator without mail, independent session, no email recovery", async (t) => {
+  const adminCode = require("node:crypto").randomBytes(18).toString("hex");
+  const ctx = await setup(t, undefined, { adminCode, deliver: undefined });
+  const a = ctx.client(),
+    b = ctx.client();
+  await a("signup", credentials, 503);
+  await a("admin", { code: "wrong" }, 400);
+  await a("me", {}, 401);
+  await a("admin", { code: adminCode });
+  const me = await a("me");
+  assert.equal(me.admin.players, 0);
+  assert.equal(me.email, undefined);
+  assert.ok((await a("start", { owner: me.id })).id);
+  await b("me", {}, 401);
+  const { email } = ctx.db.prepare("SELECT email FROM user").get();
+  await b("forgot", { email }, 400);
+  await a("logout");
+  await a("me", {}, 401);
+  await a("admin", { code: adminCode });
+  assert.equal((await a("me")).id, me.id);
+  await a("logout");
+  for (let i = 0; i < 2; i++) await b("admin", { code: "bad" }, 400);
+  await b("admin", { code: adminCode }, 429);
+});
+test("admin disabled by default and all official fan names accepted", async (t) => {
+  const ctx = await setup(t),
+    a = await account(ctx, credentials.email);
+  await a("admin", { code: "not-configured" }, 400);
+  const { admin, words } = await a("me", { isAdmin: true });
+  assert.equal(admin, null);
+  assert.equal(words.nouns.length, 14);
+  for (const noun of words.nouns) {
+    const result = await a("nickname", { adjective: "졸린", noun });
+    assert.equal(result.nickname, "졸린 " + noun);
+  }
+  await a("nickname", { adjective: "졸린", noun: "임의" }, 400);
+});
+
+test("HTTPS proxy uses secure admin cookie and revokes access after restart", async (t) => {
+  const { mkdtempSync, rmSync } = require("node:fs");
+  const dir = mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "stage-"));
+  const random = () => require("node:crypto").randomBytes(24).toString("hex");
+  const origin = "https://example.onrender.com";
+  const config = { origin, secret: random(), file: dir + "/test.sqlite", adminCode: random() };
+  let auth = await createAuth(config);
+  t.after(() => {
+    auth.db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const req = {
+    headers: { "content-type": "application/json", origin, "x-forwarded-proto": "https" },
+    socket: { remoteAddress: "127.0.0.1" },
+    method: "POST",
+  };
+  let cookies;
+  const res = {
+    setHeader: (_, values) => {
+      cookies = values;
+    },
+  };
+  const login = (code) => auth.handle(req, res, "admin", { code });
+  await login(config.adminCode);
+  assert.ok(cookies.some((c) => /HttpOnly/i.test(c) && /Secure/i.test(c)));
+  req.headers.cookie = cookies.map((c) => c.split(";")[0]).join("; ");
+  const me = () => auth.handle(req, res, "me", {});
+  const id = (await me()).user.id;
+  const { expiresAt, createdAt } = auth.db
+    .prepare("SELECT expiresAt,createdAt FROM session WHERE userId=?")
+    .get(id);
+  const ttl = Date.parse(expiresAt) - Date.parse(createdAt);
+  assert.ok(Math.abs(ttl - 1800000) < 2000);
+  auth.db.close();
+  const replacement = random();
+  auth = await createAuth({ ...config, adminCode: replacement });
+  await assert.rejects(me(), /login_required/);
+  await assert.rejects(login(config.adminCode), /invalid_code/);
+  await login(replacement);
+  req.headers.cookie = cookies.map((c) => c.split(";")[0]).join("; ");
+  assert.equal((await me()).user.id, id);
 });

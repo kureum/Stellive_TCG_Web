@@ -10,6 +10,7 @@ async function api(action, body = {}) {
   if (!r.ok) {
     const code = (await r.json().catch(() => ({}))).error;
     if (code === "account_changed" || code === "session") location.reload();
+    if (code === "mail_disabled") throw Error("메일 설정 후 이용할 수 있습니다.");
     if (code === "taken") throw Error("이미 사용 중인 닉네임입니다.");
     if (code === "nickname") throw Error("목록에서 닉네임을 선택하세요.");
     if (r.status === 401) {
@@ -42,6 +43,17 @@ history.replaceState(null, "", location.pathname);
 const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("player-session") : null;
 if (channel) channel.onmessage = () => location.reload();
 let action;
+let mailEnabled = true;
+fetch("/api/player/config")
+  .then((r) => r.json())
+  .then((config) => {
+    if (config.mailEnabled === false) {
+      mailEnabled = false;
+      el("mail-note").textContent = "메일 준비 중입니다. 기존 계정과 관리자만 로그인할 수 있습니다.";
+      if (action === "login") mode("login");
+    }
+  })
+  .catch(() => {});
 function mode(next) {
   action = next;
   el("auth").hidden = false;
@@ -51,7 +63,7 @@ function mode(next) {
   el("password").value = "";
   el("password").autocomplete = next === "login" ? "current-password" : "new-password";
   el("modes").replaceChildren(
-    ...["login", "signup", "forgot", "resend"]
+    ...(mailEnabled ? ["login", "signup", "forgot", "resend"] : ["login"])
       .filter((x) => x !== next)
       .map((x) => {
         const b = document.createElement("button");
@@ -86,6 +98,10 @@ async function load() {
   notify("");
   el("nickname").textContent = me.nickname;
   el("balance").textContent = me.balance;
+  el("admin-summary").hidden = !me.admin;
+  el("overview").textContent = me.admin
+    ? "플레이어 " + me.admin.players + "명 · 진행 중인 짝 맞추기 " + me.admin.active + "건"
+    : "";
   owner = me.id;
   el("guide").textContent =
     me.rules.duration / 1000 +
@@ -96,7 +112,11 @@ async function load() {
     " (최고 보너스만 적용)";
   if (me.game && (!me.game.done || sessionStorage.getItem("memory") === me.game.id)) await start("state");
   selects.forEach((s) => {
-    s.replaceChildren(...me.words[s.id + "s"].map((v) => new Option(v, v)));
+    s.replaceChildren(
+      ...me.words[s.id + "s"].map(
+        (v) => new Option(s.id === "noun" ? v + " · " + me.words.fandoms[v].artist : v, v),
+      ),
+    );
     s.value = me[s.id];
   });
   el("inventory").textContent =
