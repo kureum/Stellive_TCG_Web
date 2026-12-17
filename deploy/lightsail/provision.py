@@ -56,6 +56,12 @@ def wait_for(check):
     raise TimeoutError("Check the Lightsail console before retrying.")
 
 
+def launch_script(settings, source):
+    # Lightsail prepends a /bin/sh script, so a second shebang has no effect.
+    exports = "".join(f"{k}={shlex.quote(v)}\n" for k, v in settings.items())
+    return "#!/bin/sh\n/bin/bash <<'DREAMERS_INSTALL' || exit $?\n" + exports + source + "\nDREAMERS_INSTALL\n"
+
+
 def provision(client, config, sender, revision):
     if not re.fullmatch(r"[A-Za-z0-9.]+@gmail\.com", sender) or not re.fullmatch("[a-f0-9]{40}", revision):
         raise ValueError("Check sender and revision")
@@ -64,7 +70,7 @@ def provision(client, config, sender, revision):
     try:
         ip = wait_for(lambda: client.get_static_ip(staticIpName=IP_NAME)["staticIp"].get("ipAddress"))
         settings = dict(STAGE_IP=ip, STAGE_REV=revision, STAGE_SENDER=sender)
-        data = "#!/bin/bash\n" + "".join(f"{k}={shlex.quote(v)}\n" for k, v in settings.items()) + source
+        data = launch_script(settings, source)
         client.create_instances(**config, userData=data)
         instance = lambda: client.get_instance(instanceName=NAME)["instance"]
         wait_for(lambda: instance()["state"]["name"] == "running")

@@ -204,3 +204,7 @@ Chromium에서 뒷면 출연과 플립 출연의 616ms 비행을 확인했다. �
 ## AWS 배포 준비
 
 4808a1e 기반. 리전 명시와 게시 커밋 확인, 선택적 유료 자동 스냅샷, CI 검증과 관리자 로그인 제한 테스트를 추가했다. Node 24 로컬 테스트 43개 통과. Chromium 390×844 및 1440×900에서 홈, 플레이어, 관리자, 온라인 검수 화면 응답과 너비를 확인했다. WebP 50개 원본 대조 및 healthz 통과. 원격 AWS, 실제 SMTP, 서로 다른 네트워크에서의 대전은 미검증이다. 대전은 HTTP 방식이며 WebSocket은 구현되지 않았다.
+
+## 시드니 Lightsail 첫 배포
+
+게임 버전 941527f. Lightsail sh 래퍼에서 pipefail 오류가 발생해 설치 본문만 Bash로 실행해 복구했다. 최초 cloud-init 오류 기록은 남아 있다. 운영 서버에서 공인 IP로 TLS 검증을 적용해 healthz 정상, 홈과 player, online, admin 및 카드 이미지 1개 HTTP 200 확인. nginx, dreamers, cron 실행 중. 수동 SQLite 백업과 Certbot 갱신 모의 시험 성공. 별도 개발 환경에서는 HTTP 308 확인, HTTPS는 IP와 인증서 이름 불일치로 검증하지 못했다. Gmail과 관리자 코드 설정, 외부망 두 사용자 대전 검증은 남아 있다. 로컬 테스트 43개 통과.

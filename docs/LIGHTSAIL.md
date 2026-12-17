@@ -69,3 +69,9 @@ SQLite 경로는 /var/lib/dreamers/player.sqlite이다. 매일 UTC 18시 15분(�
 한국에서 서울과 시드니의 실제 왕복 지연을 비교한다. 15쌍에 최소 30번의 순차 요청이 필요한 경우 왕복 100ms 차이는 총 3초에 해당한다. 카드 정적 파일은 브라우저 캐시를 우선 사용하고 전송량 증가 시 S3와 CloudFront를 검토한다. EC2는 서버 관리와 IPv4, 디스크 비용을 따로 고려해야 한다. Fargate의 임시 디스크에는 운영 SQLite를 두지 않는다. 여러 서버가 필요해지면 RDS로 계정 저장을 이전하고 대전 상태 공유를 설계한다. DynamoDB는 현재 SQL 트랜잭션 및 인증 저장 구조의 재설계가 필요하다.
 
 GitHub Actions의 Verify deployment는 테스트만 수행한다. 자동 배포는 계정과 리전 확정 후 GitHub OIDC 신뢰 대상을 해당 저장소의 보호된 운영 환경으로 제한하고 배포 경로와 롤백을 검증한 뒤 활성화한다. 대전이 진행 중인 서버를 재시작하지 않는다.
+
+## 초기화 셸 주의사항
+
+Lightsail Ubuntu 24.04에서 cloud-init은 사용자 스크립트 앞에 자체 sh 명령을 붙일 수 있다. provision.py는 Bash를 명시적으로 호출해 pipefail을 지원한다. 초기화에 실패하면 먼저 `sudo cloud-init status --long` 및 `sudo tail /var/log/cloud-init-output.log`로 실패 지점을 확인한다. 설정과 DB를 보존하기 위해 이미 설치된 서버에 초기화 전체를 다시 실행하지 않는다.
+
+AWS Free 플랜과 Lightsail 번들은 별개다. `aws freetier get-account-plan-state --region us-east-1 --query '[accountPlanType,accountPlanStatus,accountPlanRemainingCredits,accountPlanExpirationDate]'`로 상태를 확인한다. 크레딧 소진 및 만료 중 빠른 시점 전에 외부 백업과 유료 전환 여부를 결정한다.
