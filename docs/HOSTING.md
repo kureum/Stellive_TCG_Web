@@ -1,6 +1,6 @@
 # Stellive TCG 배포와 저장소 선택
 
-현재 선택한 배포 대상은 [AWS Lightsail 서울](LIGHTSAIL.md)이다. 아래 Render 구성은 대안으로 유지한다.
+현재 선택한 배포 대상은 [AWS Lightsail](LIGHTSAIL.md)이다. 아래 Render 구성은 대안으로 유지한다.
 
 ## 선택 기준
 

@@ -310,3 +310,10 @@ test("HTTPS proxy uses secure admin cookie and revokes access after restart", as
   req.headers.cookie = cookies.map((c) => c.split(";")[0]).join("; ");
   assert.equal((await me()).user.id, id);
 });
+
+test("administrator login throttles the sixth attempt per IP", async (t) => {
+  const ctx = await setup(t, undefined, { adminCode: require("node:crypto").randomBytes(18).toString("hex") });
+  const client = ctx.client();
+  for (let i = 0; i < 5; i++) await client("admin", { code: "wrong" }, 400);
+  await client("admin", { code: "wrong" }, 429);
+});

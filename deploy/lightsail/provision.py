@@ -6,7 +6,7 @@ import shlex
 import subprocess
 import time
 
-REGION = "ap-northeast-2"
+REGIONS = ("ap-southeast-2", "ap-northeast-2")
 NAME = "dreamers-stage-tcg"
 IP_NAME = NAME + "-ip"
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,7 +27,7 @@ def items(method, key):
 
 def plan(client):
     instances = list(items(client.get_instances, "instances"))
-    print("Seoul instances:", [i["name"] for i in instances])
+    print(client.meta.region_name, "instances:", [i["name"] for i in instances])
     if any(i["name"] == NAME for i in instances):
         raise RuntimeError("Instance exists. No resources changed.")
     if any(i["name"] == IP_NAME for i in items(client.get_static_ips, "staticIps")):
@@ -41,7 +41,7 @@ def plan(client):
     image = next(b for b in items(client.get_blueprints, "blueprints")
                  if b["isActive"] and b["blueprintId"] == "ubuntu_24_04")
     zones = next(r["availabilityZones"] for r in client.get_regions(includeAvailabilityZones=True)["regions"]
-                 if r["name"] == REGION)
+                 if r["name"] == client.meta.region_name)
     zone = next(z["zoneName"] for z in zones if z["state"] == "available")
     return dict(instanceNames=[NAME], availabilityZone=zone, bundleId=bundle["bundleId"],
                 blueprintId=image["blueprintId"], ipAddressType="ipv4")
@@ -80,15 +80,24 @@ def provision(client, config, sender, revision):
 
 
 if __name__ == "__main__":
-    import boto3
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true", help="Create one paid $7/month instance")
+    parser.add_argument("--region", choices=REGIONS, required=True)
+    parser.add_argument("--daily-snapshots", action="store_true", help="Enable billable daily snapshots at 19:00 UTC")
     args = parser.parse_args()
-    api = boto3.client("lightsail", region_name=REGION)
+    import boto3
+    api = boto3.client("lightsail", region_name=args.region)
     config = plan(api)
+    if args.daily_snapshots:
+        config["addOns"] = [{"addOnType": "AutoSnapshot", "autoSnapshotAddOnRequest": {"snapshotTimeOfDay": "19:00"}}]
     print(config)
     if args.apply:
         if subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT):
             raise RuntimeError("Use a clean checkout.")
         sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        remote = subprocess.check_output(
+            ["git", "ls-remote", "--exit-code", "https://github.com/kureum/Stellive_TCG_Web.git",
+             "refs/heads/feature/player-memory"], text=True).split()[0]
+        if sha != remote:
+            raise RuntimeError("Deploy only the published feature/player-memory tip.")
         provision(api, config, input("Sender Gmail address: ").strip(), sha)
