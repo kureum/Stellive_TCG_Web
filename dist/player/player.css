@@ -97,7 +97,7 @@ body.scene-page {
   margin: 14px 0 24px;
 }
 #game {
-  width: min(100%, max(315px, calc((100svh - 175px) * 0.85)));
+  width: min(100%, max(315px, calc((100svh - 175px) * 1.04)));
   margin: auto;
 }
 .stats {
@@ -187,3 +187,20 @@ body.scene-page {
     animation: none;
   }
 }
+#player .balance { display:flex; justify-content:space-between; align-items:center; padding:14px 16px; background:#f5f2ff; border-radius:12px }
+#balance { font-size:1.25rem }
+#settings { grid-template-columns:repeat(2,minmax(0,1fr)) }
+#settings .actions {grid-column:1/-1; margin:0 0 12px}
+#settings .primary { flex:1 }
+#player summary { cursor:pointer; padding:16px 0; font-weight:700 }
+#player details { margin:0; border-top:1px solid #ebe7f7 }
+#player details form { padding-bottom:16px }
+#player input, #player select, #player label { min-width:0 }
+#player .danger summary, #player .danger button { color:#aa304f }
+#player .danger button { background:#fff3f6; border-color:#f2c6d1 }
+#player #logout { width:100%; margin-top:10px }
+#guide { line-height:1.8; word-break:keep-all }
+#player #board button.face:not(.hit) { opacity:1 }
+#player #notice:not(:empty) {position:sticky;top:4px;z-index:5;background:#fff6fb;padding:10px;border-radius:10px}
+@media(max-width:520px){#time{font-size:1.05rem}.stats{font-size:.85rem}.site-top .battle-nav{margin-left:auto}}
+#game .stats { color:#3f3564; font-size:clamp(.85rem, 2vw, 1rem) }

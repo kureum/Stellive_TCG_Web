@@ -3,10 +3,12 @@ const { randomInt, randomUUID } = require("node:crypto");
 const { MatchError } = require("./matches.cjs");
 const rules = {
   duration: 20000,
-  pair: 20,
+  preview: 10000,
+  pairs: 12,
+  pair: 30,
   bonuses: [
-    [15, 200],
-    [10, 100],
+    [12, 140],
+    [8, 80],
   ],
   hide: 340,
   minInterval: 65,
@@ -24,8 +26,8 @@ function shuffle(items) {
   return items;
 }
 function prepare(cards) {
-  const ids = shuffle([...cards.keys()]).slice(0, 15);
-  if (ids.length !== 15) throw Error("Insufficient cards");
+  const ids = shuffle([...cards.keys()]).slice(0, rules.pairs);
+  if (ids.length !== rules.pairs) throw Error("Insufficient cards");
   return {
     id: randomUUID(),
     board: shuffle([...ids, ...ids]),
@@ -46,7 +48,7 @@ function advance(g, action, input, now) {
   if (action === "state") return;
   if (input.version !== g.version) throw new MatchError(409, "stale");
   if (action === "ready" && g.deadline === null) {
-    g.deadline = now + g.config.duration;
+    g.deadline = now + (g.config.preview || 0) + g.config.duration;
   } else {
     const i = input.index;
     if (
@@ -54,7 +56,8 @@ function advance(g, action, input, now) {
       g.deadline === null ||
       !Number.isInteger(i) ||
       i < 0 ||
-      i >= 30 ||
+      now < g.deadline - g.config.duration ||
+      i >= g.board.length ||
       g.matched.includes(i)
     )
       throw new MatchError(400, "invalid_flip");
@@ -68,7 +71,7 @@ function advance(g, action, input, now) {
       if (g.board[i] === g.board[g.open[0]]) {
         g.matched.push(...g.open);
         g.open = [];
-        g.done = g.matched.length === 30;
+        g.done = g.matched.length === g.board.length;
       } else g.unlock = now + g.config.hide;
     }
   }
@@ -76,6 +79,7 @@ function advance(g, action, input, now) {
 }
 function view(g, now) {
   const count = g.matched.length / 2;
+  const preview = g.done ? 0 : Math.max(0, (g.deadline ?? 0) - g.config.duration - now);
   const open = g.open.length === 2 && now >= g.unlock ? [] : g.open;
   return {
     id: g.id,
@@ -83,10 +87,12 @@ function view(g, now) {
     count,
     done: !!g.done,
     duration: g.config.duration,
-    remaining: g.done ? 0 : g.deadline === null ? null : Math.max(0, g.deadline - now),
+    pairs: g.board.length / 2,
+    preview,
+    remaining: g.done ? 0 : g.deadline === null ? null : Math.max(0, g.deadline - now - preview),
     assets: [...new Set(g.board)].sort(),
     lock: g.done ? 0 : Math.max(0, g.unlock - now),
-    faces: [...g.matched, ...open].map((index) => ({
+    faces: (preview ? g.board.map((_, i) => i) : [...g.matched, ...open]).map((index) => ({
       index,
       id: g.board[index],
       matched: g.matched.includes(index),

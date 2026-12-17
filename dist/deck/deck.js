@@ -14,6 +14,11 @@ let saved = deckRules.readPresets(cards).map((list, index) => list ?? (index ===
 const drafts = saved.map((list) => [...list]);
 let preset = 0;
 const account=window.playerDecks;
+const ownedCards = new Map((account?.inventory ?? []).map(({card,quantity}) => [card,quantity]));
+if (account) {
+  document.getElementById("owned-filter").hidden = false;
+  document.getElementById("owned").onchange = drawLibrary;
+}
 const titles=Array.from(byId("preset").options,(option,i)=>{
   option.textContent=account?.presets.find(p=>p.slot===i)?.name ?? option.textContent;
   return option.textContent;
@@ -59,6 +64,7 @@ function drawLibrary() {
   const query = byId("search").value.trim().toLocaleLowerCase("ko-KR");
   const charm = byId("charm").value;
   const visible = allCards.filter((card) => {
+    if (byId("owned").checked && !ownedCards.get(card.id)) return false;
     const terms = query.startsWith("#") ? card.hashtags ?? [] : [card.name];
     return (!kindFilter || card.kind === kindFilter) && (!charm || card.charm?.includes(charm)) &&
       (!query || terms.some((term) => term.toLocaleLowerCase("ko-KR").includes(query)));
@@ -77,7 +83,7 @@ function drawSelection() {
     ["체력", card.hpMax], ["합방 텐션", card.tension],
     ["방송 한도", card.maxBroadcastSlots], ["시청자 보정", card.viewersModifier],
   ].filter(([, value]) => Number.isFinite(value));
-  byId("inspection").innerHTML = `${art(card)}<h3>${card.name}</h3><p class="meta">${[kindNames[card.kind], card.rarity, ...(card.charm ?? [])].join(" · ")}</p>${stats.length ? `<p>${stats.map(([name, value]) => name + " " + value.toLocaleString("ko-KR")).join(" · ")}</p>` : ""}${effects.map((effect) => `<p>${formatEffectText(effect)}</p>`).join("")}`;
+  byId("inspection").innerHTML = `${art(card)}<h3>${card.name}</h3>${account ? `<p>보유 ${ownedCards.get(card.id) || 0}장</p>` : ""}<p class="meta">${[kindNames[card.kind], card.rarity, ...(card.charm ?? [])].join(" · ")}</p>${stats.length ? `<p>${stats.map(([name, value]) => name + " " + value.toLocaleString("ko-KR")).join(" · ")}</p>` : ""}${effects.map((effect) => `<p>${formatEffectText(effect)}</p>`).join("")}`;
   const error = addError(card);
   byId("add").disabled = Boolean(error);
   byId("add-reason").textContent = error;

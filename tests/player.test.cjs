@@ -107,12 +107,14 @@ test("one live board, authoritative flips, exactly once settlement", async (t) =
   const [one, two] = await Promise.all([a("start"), a("start")]);
   assert.equal(one.id, two.id);
   assert.equal(one.board, undefined);
-  assert.equal(one.assets.length, 15);
+  assert.equal(one.assets.length, 12);
   const id = one.id;
   await b("state", { id }, 409);
   await a("flip", { id, version: 0, index: 0 }, 400);
   let g = await a("ready", { id, version: 0 });
   assert.equal(g.remaining, 20000);
+  assert.equal(g.preview, 10000);
+  time += 10000;
   await a("ready", { id, version: 0 }, 409);
   const board = JSON.parse(ctx.db.prepare("SELECT state FROM games").get().state).board;
   const flip = async (index) => {
@@ -141,6 +143,7 @@ test("one live board, authoritative flips, exactly once settlement", async (t) =
   const fresh = await a("start");
   await a("state", { id }, 409);
   await a("ready", { id: fresh.id, version: 0 });
+  time += 10000;
   time += 20000;
   const end = await a("flip", { id: fresh.id, version: 1, index: 0, score: 10000 });
   assert.equal(end.total, 0);
@@ -152,14 +155,15 @@ test("disconnected game settles from server clock", async (t) => {
     a = await account(ctx, credentials.email);
   const { id } = await a("start");
   await a("ready", { id, version: 0 });
+  time += 10000;
   const board = JSON.parse(ctx.db.prepare("SELECT state FROM games").get().state).board;
   await a("flip", { id, version: 1, index: 0 });
   time += 100;
   await a("flip", { id, version: 2, index: board.lastIndexOf(board[0]) });
   time += 20000;
   await new Promise((resolve) => setTimeout(resolve, 1200));
-  assert.equal(ctx.db.prepare("SELECT balance FROM profiles").get().balance, 20);
-  assert.equal((await a("state", { id })).balance, 20);
+  assert.equal(ctx.db.prepare("SELECT balance FROM profiles").get().balance, 30);
+  assert.equal((await a("state", { id })).balance, 30);
 });
 test("internal changes reject unknown cards, overdrafts and reused ledger sources atomically", async (t) => {
   const ctx = await setup(t),
@@ -209,6 +213,7 @@ test("disk restart and rollback of an interrupted settlement", async (t) => {
   const call = (op, data) => store.handle(user, op, { owner: user.id, ...data });
   const { id } = call("start");
   call("ready", { id, version: 0 });
+  time += 10000;
   const board = JSON.parse(auth.db.prepare("SELECT state FROM games").get().state).board;
   call("flip", { id, index: 0, version: 1 });
   time += 100;
@@ -226,7 +231,7 @@ test("disk restart and rollback of an interrupted settlement", async (t) => {
   auth.db.exec("DROP TRIGGER fail_save");
   store.sweep();
   store.sweep();
-  assert.equal(call("me").balance, 20);
+  assert.equal(call("me").balance, 30);
   assert.equal(call("me").history.length, 1);
 });
 
@@ -316,4 +321,34 @@ test("administrator login throttles the sixth attempt per IP", async (t) => {
   const client = ctx.client();
   for (let i = 0; i < 5; i++) await client("admin", { code: "wrong" }, 400);
   await client("admin", { code: "wrong" }, 429);
+});
+
+test("account security requires a password, revokes sessions and removes only the owner's data", async t => {
+  const ctx = await setup(t);
+  const a = await account(ctx, credentials.email);
+  const b = await account(ctx, "other@example.org");
+  const other = ctx.client();
+  await other("login", credentials);
+  const me = await a("me");
+  assert.equal(new Set(me.words.adjectives).size, 30);
+  const password = credentials.password, newPassword = "different-long-password";
+  await a("change-password", { password: "invalid-password", newPassword }, 400);
+  await a("change-password", { password, newPassword });
+  await other("me", {}, 401);
+  await other("login", credentials, 400);
+  await other("login", { ...credentials, password: newPassword });
+  await a("start");
+  await a("preset", { slot: 0, name: "테스트", ids: ["IDOL-STL04"] });
+  ctx.db.prepare("INSERT INTO inventory VALUES(?,?,?)").run(me.id, "IDOL-STL04", 1);
+  ctx.db.prepare("INSERT INTO ledger VALUES(?,?,?,?)").run("test", me.id, 1, 0);
+  const del = { password: newPassword, confirm: "삭제" };
+  await b("delete-account", { ...del, owner: me.id }, 403);
+  await a("delete-account", { ...del, password: "" }, 400);
+  await a("delete-account", { ...del, password }, 400);
+  await a("delete-account", del);
+  await other("me", {}, 401);
+  for (const table of ["profiles","games","inventory","ledger","presets"])
+    assert.equal(ctx.db.prepare("SELECT 1 FROM " + table + " WHERE uid=?").get(me.id), undefined);
+  assert.equal(ctx.db.prepare("SELECT 1 FROM user WHERE id=?").get(me.id), undefined);
+  assert.ok((await b("me")).id);
 });

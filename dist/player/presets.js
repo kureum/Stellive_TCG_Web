@@ -16,8 +16,8 @@
         signal: AbortSignal.timeout(4000),
       });
       if (r.ok && r.headers.get("content-type")?.includes("application/json")) {
-        const { id, presets } = await r.json();
-        window.playerDecks = { id, presets };
+        const { id, presets, inventory } = await r.json();
+        window.playerDecks = { id, presets, inventory };
       }
     } catch {}
   }

@@ -44,6 +44,7 @@ async function createAuth({ origin, secret, file, deliver, adminCode, adminHash 
       });
   const options = {
     database: db,
+    user: { deleteUser: { enabled: true } },
     plugins: [admin.plugin],
     baseURL: origin,
     secret,
@@ -122,6 +123,24 @@ async function createAuth({ origin, secret, file, deliver, adminCode, adminHash 
     }
     const session = await api.getSession({ headers, query: { disableRefresh: true } });
     if (!session?.user.emailVerified) throw new MatchError(401, "login_required");
+    if (action === "change-password" || action === "delete-account") {
+      const uid = session.user.id;
+      if (body.owner !== uid || admin.isAdmin(uid)) throw new MatchError(403, "account_changed");
+      limit("security:" + uid, 5);
+      const deleting = action === "delete-account";
+      if (!password || (deleting ? body.confirm !== "삭제" :
+          typeof body.newPassword !== "string" || body.newPassword === password ||
+          body.newPassword.length < 8 || body.newPassword.length > 128))
+        throw new MatchError(400, "security");
+      const response = deleting
+        ? await api.deleteUser({ headers, body: { password }, asResponse: true })
+        : await api.changePassword({ headers, body: {
+            currentPassword: password, newPassword: body.newPassword, revokeOtherSessions: true,
+          }, asResponse: true });
+      if (!response.ok) throw new MatchError(400, "security");
+      res.setHeader("Set-Cookie", response.headers.getSetCookie());
+      return { ok: true };
+    }
     limit("user:" + session.user.id, 600);
     return { user: { ...session.user, isAdmin: admin.isAdmin(session.user.id) } };
   }

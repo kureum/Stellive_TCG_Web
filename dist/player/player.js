@@ -1,5 +1,10 @@
 "use strict";
 const el = (id) => document.getElementById(id);
+const mini = new URLSearchParams(location.search).has("game");
+document.title = (mini ? "카드 짝 맞추기" : "내 계정") + " · Dreamers’ Stage";
+el(mini ? "game-link" : "account-link").setAttribute("aria-current", "page");
+el("profile").hidden = mini;
+el("intro").hidden = !mini;
 const notify = (text) => (el("notice").textContent = text);
 async function api(action, body = {}) {
   const r = await fetch("/api/player/" + action, {
@@ -11,6 +16,7 @@ async function api(action, body = {}) {
     const code = (await r.json().catch(() => ({}))).error;
     if (code === "account_changed" || code === "session") location.reload();
     if (code === "mail_disabled") throw Error("메일 설정 후 이용할 수 있습니다.");
+    if (code === "security") throw Error("현재 비밀번호와 입력 내용을 확인하세요.");
     if (code === "taken") throw Error("이미 사용 중인 닉네임입니다.");
     if (code === "nickname") throw Error("목록에서 닉네임을 선택하세요.");
     if (r.status === 401) {
@@ -39,7 +45,7 @@ const labels = {
 };
 const link = new URLSearchParams(location.hash.slice(1));
 window.addEventListener("hashchange", () => location.reload());
-history.replaceState(null, "", location.pathname);
+history.replaceState(null, "", location.pathname + (mini ? "?game" : ""));
 const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("player-session") : null;
 if (channel) channel.onmessage = () => location.reload();
 let action;
@@ -98,33 +104,47 @@ async function load() {
   notify("");
   el("nickname").textContent = me.nickname;
   el("balance").textContent = me.balance;
-  el("admin-summary").hidden = !me.admin;
+  el("security").hidden = !!me.admin;
+  el("admin-summary").hidden = mini || !me.admin;
   el("overview").textContent = me.admin
     ? "플레이어 " + me.admin.players + "명 · 진행 중인 짝 맞추기 " + me.admin.active + "건"
     : "";
   owner = me.id;
-  el("guide").textContent =
-    me.rules.duration / 1000 +
-    "초 안에 같은 카드 15쌍을 찾으세요. 한 쌍당 " +
-    me.rules.pair +
-    "점 · " +
-    me.rules.bonuses.map(([n, b]) => n + "쌍 이상 +" + b).join(" · ") +
-    " (최고 보너스만 적용)";
-  if (me.game && (!me.game.done || sessionStorage.getItem("memory") === me.game.id)) await start("state");
+  el("guide").textContent = "10초 동안 카드 위치를 기억한 뒤 20초 안에 12쌍을 찾으세요. 한 쌍당 30점, 8~11쌍은 80점, 12쌍은 140점을 추가로 받아요. 최대 500점!";
+  if (mini && me.game && (!me.game.done || sessionStorage.getItem("memory") === me.game.id)) await start("state");
   selects.forEach((s) => {
     s.replaceChildren(
       ...me.words[s.id + "s"].map(
-        (v) => new Option(s.id === "noun" ? v + " · " + me.words.fandoms[v].artist : v, v),
+        (v) => new Option(v, v),
       ),
     );
     s.value = me[s.id];
   });
-  el("inventory").textContent =
-    me.inventory.map((i) => i.card + " × " + i.quantity).join(" · ") || "보유 카드가 없습니다.";
-  el("history").textContent =
-    me.history
-      .map((i) => new Date(i.created).toLocaleString() + " " + (i.delta >= 0 ? "+" : "") + i.delta)
-      .join(" · ") || "거래 내역이 없습니다.";
+}
+for (const id of ["change-password", "delete-account"]) {
+  const form = el(id);
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const fields = new FormData(form);
+    const deleting = id === "delete-account";
+    if (deleting && !confirm("계정과 모든 게임 데이터를 영구 삭제할까요?")) return;
+    if (!deleting && fields.get("next") !== fields.get("repeat")) return notify("새 비밀번호가 일치하지 않습니다.");
+    const button = form.querySelector("button");
+    button.disabled = true;
+    run(async () => {
+      await api(id, {owner, password: fields.get("current"), newPassword: fields.get("next"), confirm: fields.get("confirm")});
+      form.reset();
+      form.parentElement.open = false;
+      channel?.postMessage(id);
+      if (deleting) {
+        sessionStorage.removeItem("memory");
+        el("home").hidden = true;
+        mode("login");
+      }
+      notify(deleting ? "계정을 삭제했습니다." : "비밀번호를 변경했습니다. 다른 기기에서는 로그아웃됩니다.");
+      el("notice").scrollIntoView({block: "nearest"});
+    }).finally(() => { button.disabled = false; });
+  };
 }
 async function run(fn) {
   try {
@@ -192,7 +212,10 @@ let game,
   lastClick = 0,
   queued = null,
   acceptSecond = false;
-const cells = Array.from({ length: 30 }, (_, i) => {
+let cells = [];
+function buildBoard(length) {
+  el("board").replaceChildren();
+  cells = Array.from({ length }, (_, i) => {
   const cell = document.createElement("button");
   cell.onclick = () => {
     if (acceptSecond && queued === null) {
@@ -213,6 +236,7 @@ const cells = Array.from({ length: 30 }, (_, i) => {
   el("board").append(cell);
   return cell;
 });
+}
 function renderFaces(faces) {
   cells.forEach((cell, index) => {
     const face = faces.find((f) => f.index === index);
@@ -237,6 +261,7 @@ async function start(action) {
     notify("카드 준비 중…");
     game = await api(action, { owner });
     sessionStorage.setItem("memory", game.id);
+    buildBoard(game.pairs * 2);
     if (!game.done)
       await Promise.all(["Card_Backside", ...game.assets.filter((id) => availableArt.has(id))].map(preload));
     await update(game.remaining === null ? "ready" : "state");
@@ -281,18 +306,18 @@ async function update(action, index) {
   clearTimeout(hideTimer);
   if (game.done) {
     show("result");
-    el("score").textContent = game.count + " / 15쌍 성공";
+    el("score").textContent = game.count + " / " + game.pairs + "쌍 성공";
     el("breakdown").textContent = "기본 " + game.base + "점 + 보너스 " + game.bonus + "점";
     el("total").textContent = "획득 재화 +" + game.total;
     el("wallet").textContent = "최종 보유 재화 " + game.balance;
     return;
   }
   show("game");
-  end = now + game.remaining - (now - sent) / 2;
+  end = now + game.remaining + game.preview - (now - sent) / 2;
   locked = now + game.lock;
-  el("count").textContent = game.count + " / 15쌍";
+  el("count").textContent = game.count + " / " + game.pairs + "쌍";
   el("estimate").textContent = game.total + "점";
-  el("gauge").max = game.duration;
+  el("gauge").max = game.preview ? 10000 : game.duration;
   renderFaces(game.faces);
   if (game.lock) hideTimer = setTimeout(() => renderFaces(game.faces.filter((f) => f.matched)), game.lock);
 }
@@ -301,9 +326,16 @@ function tick() {
   if (!el("game").hidden) {
     const now = performance.now(),
       left = Math.max(0, end - now);
-    el("time").textContent = (left / 1000).toFixed(1) + "초";
+    if (game.preview && left <= game.duration) {
+      game.preview = 0;
+      game.faces = [];
+      renderFaces([]);
+      el("gauge").max = game.duration;
+    }
+    const display = game.preview ? left - game.duration : left;
+    el("time").textContent = (game.preview ? "기억 " : "") + (display / 1000).toFixed(1) + "초";
     el("game").classList.toggle("urgent", left < 5000);
-    el("gauge").value = left;
+    el("gauge").value = display;
     if (!left && !busy && now >= nextCheck) {
       nextCheck = now + 800;
       run(() => move("state"));

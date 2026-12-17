@@ -6,7 +6,7 @@
 <main class="deck-workspace">
   <header class="workspace-heading"><div><h1>덱 편집</h1><p>아이돌을 선택하고 방송 카드와 메인 덱을 구성하세요.</p></div><label class="preset">프리셋 <select id="preset" aria-label="프리셋"><option value="0">프리셋 1</option><option value="1">프리셋 2</option><option value="2">프리셋 3</option><option value="3">프리셋 4</option><option value="4">프리셋 5</option></select></label></header>
   <section class="deck-panel library" aria-labelledby="library-title">
-    <div class="panel-head"><h2 id="library-title">카드 목록</h2><span id="results"></span></div>
+    <div class="panel-head"><h2 id="library-title">카드 목록</h2><label id="owned-filter" hidden><input type="checkbox" id="owned"> 보유만</label><span id="results"></span></div>
     <div class="filters"><input id="search" type="search" placeholder="카드 이름 또는 #태그" aria-label="카드 검색"><select id="charm" aria-label="속성 필터"><option value="">모든 속성</option></select></div>
     <div id="kinds" class="kind-tabs" role="group" aria-label="카드 유형"></div>
     <div id="card-grid" class="card-grid"></div>

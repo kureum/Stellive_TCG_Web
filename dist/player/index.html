@@ -14,7 +14,7 @@
   <body class="scene-page">
     <header class="top site-top">
       <a class="site-brand" href="../"><span>✦</span> DREAMERS’ STAGE</a>
-      <nav class="battle-nav"><a href="../lobby/">대전 로비</a><a href="../deck/">덱 편집</a></nav>
+      <nav class="battle-nav"><a href="../lobby/">대전 로비</a><a href="../deck/">덱 편집</a><a href="./?game" id="game-link">미니게임</a><a href="./" id="account-link">내 계정</a></nav>
     </header>
     <main id="player">
       <p role="status" id="notice"></p>
@@ -52,9 +52,9 @@
           <button class="primary" id="start">게임 시작</button>
         </div>
         <div class="panel" id="profile">
-          <small>MY STAGE</small>
+          <small>내 계정</small>
           <h1 id="nickname"></h1>
-          <p>보유 재화 <strong id="balance"></strong></p>
+          <p class="balance">보유 재화 <strong id="balance"></strong></p>
           <form id="settings">
             <label>형용사<select id="adjective"></select></label
             ><label>팬덤명<select id="noun"></select></label>
@@ -62,11 +62,26 @@
               <button type="button" id="shuffle">무작위</button><button class="primary">닉네임 저장</button>
             </div>
           </form>
-          <details>
-            <summary>보유 카드와 최근 재화 기록</summary>
-            <p id="inventory"></p>
-            <p id="history"></p>
-          </details>
+          <div id="security">
+            <details>
+              <summary>비밀번호 변경</summary>
+              <form id="change-password">
+                <label>현재 비밀번호<input type="password" name="current" autocomplete="current-password" required maxlength="128"></label>
+                <label>새 비밀번호<input type="password" name="next" autocomplete="new-password" minlength="8" maxlength="128" placeholder="8자 이상" required></label>
+                <label>새 비밀번호 확인<input type="password" name="repeat" autocomplete="new-password" required maxlength="128"></label>
+                <button class="primary">비밀번호 저장</button>
+              </form>
+            </details>
+            <details class="danger">
+              <summary>계정 삭제</summary>
+              <form id="delete-account">
+                <p>계정을 삭제하면 카드, 덱, 재화와 게임 기록이 모두 삭제됩니다. 되돌릴 수 없습니다.</p>
+                <label>현재 비밀번호<input type="password" name="current" autocomplete="current-password" required maxlength="128"></label>
+                <label>확인란에 ‘삭제’를 입력하세요<input name="confirm" pattern="삭제" autocomplete="off" required></label>
+                <button>계정 영구 삭제</button>
+              </form>
+            </details>
+          </div>
           <button id="logout">로그아웃</button>
         </div>
       </section>
@@ -85,7 +100,7 @@
         <p id="wallet"></p>
         <div class="actions">
           <button class="primary" id="retry">재도전</button><a class="link" href="../lobby/">로비 복귀</a
-          ><button id="back">내 계정</button>
+          ><button id="back">게임 안내</button>
         </div>
       </section>
     </main>

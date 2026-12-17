@@ -18,6 +18,13 @@ function createPlayers(db, cards, clock = Date.now) {
  CREATE INDEX IF NOT EXISTS due_games ON games(expires);
  CREATE TABLE IF NOT EXISTS ledger(
  source TEXT PRIMARY KEY,uid TEXT NOT NULL REFERENCES profiles(uid),delta INTEGER NOT NULL,created INTEGER NOT NULL) STRICT;
+ CREATE TRIGGER IF NOT EXISTS delete_player_data BEFORE DELETE ON user BEGIN
+   DELETE FROM games WHERE uid=OLD.id;
+   DELETE FROM presets WHERE uid=OLD.id;
+   DELETE FROM inventory WHERE uid=OLD.id;
+   DELETE FROM ledger WHERE uid=OLD.id;
+   DELETE FROM profiles WHERE uid=OLD.id;
+ END;
  `);
   if (words.unique) db.exec("CREATE UNIQUE INDEX IF NOT EXISTS nickname ON profiles(adjective,noun)");
   else db.exec("DROP INDEX IF EXISTS nickname");
@@ -83,7 +90,7 @@ function createPlayers(db, cards, clock = Date.now) {
         ...p,
         ids: JSON.parse(p.ids),
       }));
-    if (action === "presets") return { id: uid, presets: presets() };
+    if (action === "presets") return { id: uid, presets: presets(), inventory: all("SELECT card,quantity FROM inventory WHERE uid=?", uid) };
     if (action === "me") {
       const g = current(uid);
       const game = g && play(uid, g, "state", {}, now);
