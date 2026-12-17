@@ -204,3 +204,12 @@ body.scene-page {
 #player #notice:not(:empty) {position:sticky;top:4px;z-index:5;background:#fff6fb;padding:10px;border-radius:10px}
 @media(max-width:520px){#time{font-size:1.05rem}.stats{font-size:.85rem}.site-top .battle-nav{margin-left:auto}}
 #game .stats { color:#3f3564; font-size:clamp(.85rem, 2vw, 1rem) }
+#player #starter { max-width:560px; text-align:center; word-break:keep-all }
+.starter-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:22px 0 16px }
+#player .starter-options button { display:grid; gap:7px; padding:10px 10px 16px; background:#fff; border-radius:16px }
+.starter-options img { width:100%; border-radius:8px; box-shadow:0 5px 12px #49339322; margin-bottom:5px }
+.starter-options span { font-size:.78rem; color:#68607c }
+#player .starter-options button[aria-pressed=true] { background:#f4f0ff; border-color:#7450ce; box-shadow:0 0 0 2px #7450ce }
+#player #claim { width:100%; padding:14px }
+#player #claim:disabled { opacity:.55 }
+#player #switch { margin-top:10px; background:none; border:none; font-size:.85rem }

@@ -29,8 +29,8 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
     return { id, side, deck, token: randomBytes(32).toString("base64url"), requests: new Map() };
   };
   const roomFor = (id) => rooms.get(id) ?? fail(404, "match_not_found");
-  function authenticate(room, token) {
-    return room.seats.find((seat) => token && seat.token === token) ?? fail(401, "invalid_session");
+  function authenticate(room, token, uid) {
+    return room.seats.find((seat) => token && seat.token === token && seat.uid === uid) ?? fail(401, "invalid_session");
   }
   const cardView = (card) => card && { cardId: card.id, instanceId: card.instanceId, ownerId: card.ownerId };
   const slotId = (seat, slot) => `${seat.id}:${slot.x}:${slot.y}`;
@@ -211,16 +211,18 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
     };
   }
 
-  function create(ids) {
+  function create(ids, uid) {
     const seat = newSeat("player", ids);
+    seat.uid = uid;
     const room = { id: randomBytes(9).toString("base64url"), version: 0, seats: [seat], match: null, disconnected: [] };
     rooms.set(room.id, room);
     return { token: seat.token, state: snapshot(room, seat) };
   }
-  function join(id, ids) {
+  function join(id, ids, uid) {
     const room = roomFor(id);
     if (room.seats.length !== 1) fail(409, "match_full");
     const seat = newSeat("enemy", ids);
+    seat.uid = uid;
     room.match = new BroadcastMatch(room.seats[0].deck, seat.deck, random);
     room.seats.push(seat);
     const time = now();
@@ -228,15 +230,15 @@ function createMatchStore(cards, random = () => randomInt(2 ** 32) / 2 ** 32, no
     room.version++;
     return { token: seat.token, state: snapshot(room, seat) };
   }
-  function state(id, token) {
+  function state(id, token, uid) {
     const room = roomFor(id);
-    const seat = authenticate(room, token);
+    const seat = authenticate(room, token, uid);
     updatePresence(room, seat);
     return snapshot(room, seat);
   }
-  function act(id, token, command) {
+  function act(id, token, command, uid) {
     const room = roomFor(id);
-    const seat = authenticate(room, token);
+    const seat = authenticate(room, token, uid);
     updatePresence(room, seat);
     const { requestId, version, type, cardInstanceId, slotId: targetId, sourceSlotId } = command ?? {};
     const usesCard = ["installBroadcast", "appearFaceUp", "appearFaceDown", "useCollabContent", "useContent", "chooseContentCard"].includes(type);

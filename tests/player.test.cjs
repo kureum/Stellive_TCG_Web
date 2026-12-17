@@ -23,7 +23,7 @@ async function setup(t, now, options = {}) {
   function client() {
     let cookie = "";
     return async (action, body = {}, status = 200) => {
-      const r = await fetch("http://127.0.0.1:" + server.address().port + "/api/player/" + action, {
+      const r = await fetch("http://127.0.0.1:" + server.address().port + (action.startsWith("/") ? action : "/api/player/" + action), {
         method: "POST",
         headers: { origin, cookie, "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -82,10 +82,10 @@ test("private profile, preset, inventory and ledger", async (t) => {
   await a("nickname", { adjective: "졸린", noun: "아르냥" });
   await a("nickname", { adjective: "invalid", noun: "아르냥" }, 400);
   const preset = { slot: 1, name: "내 덱", ids: ["IDOL-STL04"] };
+  ctx.db.prepare("INSERT INTO inventory VALUES(?,?,?)").run(owner, "IDOL-STL04", 2);
   await a("preset", preset);
   await a("preset", { ...preset, ids: ["bad"] }, 400);
   await b("preset", { owner, ...preset }, 403);
-  ctx.db.prepare("INSERT INTO inventory VALUES(?,?,?)").run(owner, "IDOL-STL04", 2);
   assert.throws(() => ctx.db.exec("UPDATE inventory SET quantity=-1"));
   assert.throws(() => ctx.db.exec("UPDATE profiles SET balance=-1"));
   await a("logout");
@@ -338,17 +338,64 @@ test("account security requires a password, revokes sessions and removes only th
   await other("login", credentials, 400);
   await other("login", { ...credentials, password: newPassword });
   await a("start");
-  await a("preset", { slot: 0, name: "테스트", ids: ["IDOL-STL04"] });
   ctx.db.prepare("INSERT INTO inventory VALUES(?,?,?)").run(me.id, "IDOL-STL04", 1);
+  await a("preset", { slot: 0, name: "테스트", ids: ["IDOL-STL04"] });
   ctx.db.prepare("INSERT INTO ledger VALUES(?,?,?,?)").run("test", me.id, 1, 0);
+  await a("starter", {choice:"rin"});
+  assert.equal((await a("presets")).presets.find(p=>p.slot===0).name, "테스트");
   const del = { password: newPassword, confirm: "삭제" };
   await b("delete-account", { ...del, owner: me.id }, 403);
   await a("delete-account", { ...del, password: "" }, 400);
   await a("delete-account", { ...del, password }, 400);
   await a("delete-account", del);
   await other("me", {}, 401);
-  for (const table of ["profiles","games","inventory","ledger","presets"])
+  for (const table of ["profiles","games","inventory","ledger","presets","starter_grants"])
     assert.equal(ctx.db.prepare("SELECT 1 FROM " + table + " WHERE uid=?").get(me.id), undefined);
   assert.equal(ctx.db.prepare("SELECT 1 FROM user WHERE id=?").get(me.id), undefined);
   assert.ok((await b("me")).id);
+});
+
+test("one starter per account, quantities and ownership at both match entrances", async t => {
+  const ctx = await setup(t);
+  const a = await account(ctx, credentials.email), b = await account(ctx, "rin@example.org");
+  const owner = (await a("me")).id;
+  await b("starter", {owner, choice:"tabi"}, 403);
+  await a("starter", {choice:"other"}, 400);
+  await a("preset", {slot:0,name:"original",ids:[]});
+  await a("preset", {slot:1,name:"fake",ids:["IDOL-STL04"]},403);
+  await Promise.all([a("starter", {choice:"tabi"}), a("starter", {choice:"tabi"},409)]);
+  await b("starter", {choice:"rin"});
+  const first = await a("presets"), second = await b("presets");
+  assert.equal(first.presets.find(p=>p.slot===0).name,"original");
+  assert.equal(first.starterIds[0],"IDOL-STL04");
+  assert.equal(second.starterIds[0],"IDOL-STL10");
+  for(const data of [first,second]){
+    assert.equal(data.starterIds.length,50);
+    assert.deepEqual(data.presets.find(p=>p.ids.length).ids,data.starterIds);
+    assert.deepEqual(Object.fromEntries(data.inventory.map(x=>[x.card,x.quantity])),require("../server/starters.json")[data.starter]);
+  }
+  await a("logout");
+  await a("login",credentials);
+  await a("starter",{choice:"rin"},409);
+  const excess = first.starterIds.slice();
+  excess[excess.indexOf("CHTR-STR001")]="CHTR-STR003";
+  await a("preset",{slot:2,name:"over",ids:excess},403);
+  await a("preset",{slot:2,name:"valid",ids:first.starterIds});
+  await ctx.client()("/api/matches",{deck:first.starterIds},401);
+  await a("/api/matches",{deck:excess},403);
+  const room = await a("/api/matches",{deck:first.starterIds},201);
+  const join="/api/matches/"+room.state.matchId+"/join";
+  await b(join,{deck:first.starterIds},403);
+  await b(join,{deck:second.starterIds});
+});
+test("failed starter inventory write rolls back the grant and cards", async t => {
+  const ctx=await setup(t), a=await account(ctx,credentials.email);
+  ctx.db.exec("CREATE TRIGGER stop_insert BEFORE INSERT ON inventory WHEN NEW.card='BRST-STL001' BEGIN SELECT RAISE(ABORT,'simulated'); END");
+  await a("starter",{choice:"tabi"},500);
+  const me=await a("me");
+  assert.equal(me.starter,null);
+  assert.deepEqual(me.inventory,[]);
+  assert.deepEqual(me.presets,[]);
+  ctx.db.exec("DROP TRIGGER stop_insert");
+  await a("starter",{choice:"rin"});
 });

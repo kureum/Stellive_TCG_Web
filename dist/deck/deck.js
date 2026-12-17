@@ -10,7 +10,7 @@ const sample = [
   "CHTR-STR001", "CHTR-STR001", "CHTR-STR003", "CHTR-STR004", "CHTR-PST001",
   "CNTS-STR002", "CNTS-STR003", "CNTS-STR005", "CNTS-STR006",
 ];
-let saved = deckRules.readPresets(cards).map((list, index) => list ?? (index === 0 ? sample : []));
+let saved = deckRules.readPresets(cards).map((list, index) => list ?? (!window.playerDecks && index === 0 ? sample : []));
 const drafts = saved.map((list) => [...list]);
 let preset = 0;
 const account=window.playerDecks;
@@ -25,13 +25,25 @@ const titles=Array.from(byId("preset").options,(option,i)=>{
 });
 const titleInput=document.createElement("input");
 if(account){
+ const starterButton=document.createElement("button");
+ starterButton.type="button";
+ starterButton.textContent="스타터 불러오기";
+ starterButton.onclick=()=>{
+   if (deck().length && !confirm("편집 중인 덱을 스타터 구성으로 바꿀까요? 저장 전에는 기존 프리셋이 유지됩니다.")) return;
+   drafts[preset]=[...account.starterIds];
+   selected=deck()[0];
+   titleInput.value=titles[preset]=cards.get(selected).name+" 스타터";
+   byId("feedback").textContent="저장하면 이 프리셋에 적용됩니다.";
+   drawDraft();
+ };
+ byId("preset").parentElement.after(starterButton);
  titleInput.maxLength=32;
  titleInput.setAttribute("aria-label","계정 프리셋 이름");
  titleInput.value=titles[0];
  titleInput.oninput=()=>titles[preset]=titleInput.value;
  byId("preset").parentElement.after(titleInput);
 }
-let selected = "IDOL-STL04";
+let selected = drafts[0][0] || account?.starterIds?.[0] || "IDOL-STL04";
 let kindFilter = "";
 
 const deck = () => drafts[preset];
@@ -40,6 +52,8 @@ const countCard = (id) => deck().filter((entry) => entry === id).length;
 const idol = () => cards.get(deck().find((id) => cards.get(id).kind === "Idol"));
 
 function addError(card) {
+  if (account && countCard(card.id) >= (ownedCards.get(card.id) || 0))
+    return ownedCards.get(card.id) ? "보유한 카드를 모두 넣었습니다." : "보유하지 않은 카드입니다.";
   const group = groupOf(card);
   if (group === "Idol") return idol() ? "아이돌 카드는 1장만 넣을 수 있습니다." : "";
   if (!idol()) return "먼저 아이돌 카드를 추가하세요.";
@@ -50,7 +64,7 @@ function addError(card) {
 }
 
 function validation() {
-  return deckRules.inspect(deck(), cards).error || "대전에 사용할 수 있는 덱입니다.";
+  return deckRules.inspect(deck(), cards, account?.inventory).error || "대전에 사용할 수 있는 덱입니다.";
 }
 
 function art(card) {
@@ -103,6 +117,7 @@ function drawDeck() {
     return `<div class="deck-group"><h3>${groupNames[group]} <span>${countGroup(group)} / ${limit}</span></h3>${rows ? `<ul>${rows}</ul>` : "<small>추가된 카드 없음</small>"}</div>`;
   }).join("");
   byId("validation").textContent = validation();
+  if (account) byId("save").disabled = !!deckRules.ownershipError(deck(), account.inventory);
 }
 
 function drawDraft() {
@@ -162,7 +177,7 @@ byId("save").addEventListener("click", async () => {
       if(!r.ok) throw Error();
       byId("preset").options[slot].textContent=name;
       byId("feedback").textContent=name+" · 계정에 저장했습니다.";
-    }catch{byId("feedback").textContent="저장 실패 · 이름과 로그인 상태를 확인하세요."}
+    }catch{byId("feedback").textContent="저장 실패 · 보유 수량, 이름과 로그인 상태를 확인하세요."}
     finally{byId("save").disabled=false}
     return;
   }

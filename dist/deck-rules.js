@@ -19,7 +19,16 @@ const deckRules = (() => {
       return Array(5).fill(null);
     }
   }
-  function inspect(ids, cards) {
+  function ownershipError(ids, inventory) {
+    const remaining = new Map(inventory.map(({card, quantity}) => [card, quantity]));
+    for (const id of ids) {
+      const count = remaining.get(id) || 0;
+      if (count < 1) return "보유하지 않거나 보유 수량을 초과한 카드가 있습니다.";
+      remaining.set(id, count - 1);
+    }
+    return "";
+  }
+  function inspect(ids, cards, inventory) {
     const groups = { Idol: [], Broadcast: [], Main: [] };
     const counts = new Map();
     for (const id of ids) {
@@ -39,7 +48,7 @@ const deckRules = (() => {
         return { groups, error: `${card.name}의 수량 또는 속성을 확인하세요.` };
       }
     }
-    return { groups, error: "" };
+    return { groups, error: inventory ? ownershipError(ids, inventory) : "" };
   }
   function reviewDeck(id, cards, catalog) {
     const idol = cards.get(id);
@@ -50,7 +59,7 @@ const deckRules = (() => {
     return { Idol: [idol], Broadcast: group(catalog.broadcasts, 9),
       Main: group([...catalog.characters, ...catalog.contents], 40) };
   }
-  return { reviewDeck, limits, names, key, groupOf, compatible, readPresets, inspect };
+  return { ownershipError, reviewDeck, limits, names, key, groupOf, compatible, readPresets, inspect };
 })();
 
 if (typeof module !== "undefined" && module.exports) module.exports = deckRules;

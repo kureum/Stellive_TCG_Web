@@ -144,6 +144,12 @@ async function createAuth({ origin, secret, file, deliver, adminCode, adminHash 
     limit("user:" + session.user.id, 600);
     return { user: { ...session.user, isAdmin: admin.isAdmin(session.user.id) } };
   }
-  return { db, handle, mailEnabled: !!deliver };
+  async function matchUser(req) {
+    if (req.method === "POST" && req.headers.origin !== origin) throw new MatchError(403, "origin");
+    const session = await api.getSession({ headers: fromNodeHeaders(req.headers), query: { disableRefresh: true } });
+    if (!session?.user.emailVerified) throw new MatchError(401, "login_required");
+    return session.user.id;
+  }
+  return { db, handle, matchUser, mailEnabled: !!deliver };
 }
 module.exports = { createAuth, configuredAuth };

@@ -1,6 +1,8 @@
 "use strict";
 const { randomInt } = require("node:crypto");
 const { MatchError } = require("./matches.cjs");
+const starters = require("./starters.json");
+const deckRules = require("../dist/deck-rules.js");
 const memory = require("./memory.cjs");
 const names = require("./nicknames.json");
 const words = { ...names, nouns: Object.keys(names.fandoms) };
@@ -18,6 +20,9 @@ function createPlayers(db, cards, clock = Date.now) {
  CREATE INDEX IF NOT EXISTS due_games ON games(expires);
  CREATE TABLE IF NOT EXISTS ledger(
  source TEXT PRIMARY KEY,uid TEXT NOT NULL REFERENCES profiles(uid),delta INTEGER NOT NULL,created INTEGER NOT NULL) STRICT;
+ CREATE TABLE IF NOT EXISTS starter_grants(
+ uid TEXT PRIMARY KEY REFERENCES profiles(uid) ON DELETE CASCADE,
+ choice TEXT NOT NULL, created INTEGER NOT NULL) STRICT;
  CREATE TRIGGER IF NOT EXISTS delete_player_data BEFORE DELETE ON user BEGIN
    DELETE FROM games WHERE uid=OLD.id;
    DELETE FROM presets WHERE uid=OLD.id;
@@ -81,6 +86,13 @@ function createPlayers(db, cards, clock = Date.now) {
     }
     return { ...memory.view(g, now), balance: profile(uid).balance };
   }
+  const inventory = uid => all("SELECT card,quantity FROM inventory WHERE uid=?", uid);
+  const starter = uid => get("SELECT choice FROM starter_grants WHERE uid=?", uid)?.choice ?? null;
+  const expand = choice => Object.entries(starters[choice]).flatMap(([id, n]) => Array(n).fill(id));
+  function requireOwned(uid, ids) {
+    if (!Array.isArray(ids) || ids.length > 50) throw new MatchError(400, "invalid_deck");
+    if (deckRules.ownershipError(ids, inventory(uid))) throw new MatchError(403, "not_owned");
+  }
   function request(user, action, b) {
     const uid = user.id;
     choose(uid);
@@ -90,7 +102,11 @@ function createPlayers(db, cards, clock = Date.now) {
         ...p,
         ids: JSON.parse(p.ids),
       }));
-    if (action === "presets") return { id: uid, presets: presets(), inventory: all("SELECT card,quantity FROM inventory WHERE uid=?", uid) };
+    if (action === "presets") {
+      const choice = starter(uid);
+      return { id: uid, presets: presets(), inventory: inventory(uid), starter: choice,
+        starterIds: choice && expand(choice) };
+    }
     if (action === "me") {
       const g = current(uid);
       const game = g && play(uid, g, "state", {}, now);
@@ -107,12 +123,28 @@ function createPlayers(db, cards, clock = Date.now) {
         createdAt: user.createdAt,
         ...profile(uid),
         words,
-        inventory: all("SELECT card,quantity FROM inventory WHERE uid=?", uid),
+        inventory: inventory(uid),
+        starter: starter(uid),
         presets: presets(),
         history: all("SELECT delta,created FROM ledger WHERE uid=? ORDER BY created DESC LIMIT 20", uid),
       };
     }
     if (b.owner !== uid) throw new MatchError(403, "account_changed");
+    if (action === "starter") {
+      const choice = b.choice;
+      if (typeof choice !== "string" || !Object.hasOwn(starters, choice))
+        throw new MatchError(400, "unknown_starter");
+      if (starter(uid)) throw new MatchError(409, "already_claimed");
+      const ids = expand(choice);
+      if (deckRules.inspect(ids, cards).error) throw new MatchError(500, "invalid_starter");
+      run("INSERT INTO starter_grants VALUES(?,?,?)", uid, choice, now);
+      for (const [id, count] of Object.entries(starters[choice])) changeCard(uid, id, count);
+      const taken = new Set(presets().map(p => p.slot));
+      const slot = [0,1,2,3,4].find(i => !taken.has(i)) ?? null;
+      if (slot !== null) run("INSERT INTO presets VALUES(?,?,?,?)", uid, slot,
+        cards.get(ids[0]).name + " 스타터", JSON.stringify(ids));
+      return { ok: true, slot };
+    }
     if (action === "start") {
       let g = current(uid);
       if (!g || g.done) {
@@ -148,6 +180,7 @@ function createPlayers(db, cards, clock = Date.now) {
         ids.some((id) => !cards.has(id))
       )
         throw new MatchError(400, "preset");
+      requireOwned(uid, ids);
       run(
         "INSERT INTO presets VALUES(?,?,?,?) ON CONFLICT(uid,slot) DO UPDATE SET name=excluded.name,ids=excluded.ids",
         uid,
@@ -177,7 +210,7 @@ function createPlayers(db, cards, clock = Date.now) {
     }
   }
   return {
-    sweep,
+    sweep, requireOwned,
     changeCard: (...args) => transaction(() => changeCard(...args)),
     changeCurrency: (uid, source, delta) => transaction(() => postCurrency(uid, source, delta, clock())),
     handle: (...args) => transaction(() => request(...args)),

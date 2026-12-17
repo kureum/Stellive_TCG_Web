@@ -17,6 +17,7 @@ async function api(action, body = {}) {
     if (code === "account_changed" || code === "session") location.reload();
     if (code === "mail_disabled") throw Error("메일 설정 후 이용할 수 있습니다.");
     if (code === "security") throw Error("현재 비밀번호와 입력 내용을 확인하세요.");
+    if (code === "already_claimed") return location.reload();
     if (code === "taken") throw Error("이미 사용 중인 닉네임입니다.");
     if (code === "nickname") throw Error("목록에서 닉네임을 선택하세요.");
     if (r.status === 401) {
@@ -61,6 +62,7 @@ fetch("/api/player/config")
   })
   .catch(() => {});
 function mode(next) {
+  el("starter").hidden = true;
   action = next;
   el("auth").hidden = false;
   el("heading").textContent = el("submit").textContent = labels[next];
@@ -100,7 +102,13 @@ window.addEventListener("pageshow", (e) => {
 async function load() {
   const me = await api("me");
   el("auth").hidden = true;
-  el("home").hidden = false;
+  owner = me.id;
+  el("starter").hidden = !!me.starter;
+  el("home").hidden = !me.starter;
+  if (!me.starter) {
+    notify("");
+    return;
+  }
   notify("");
   el("nickname").textContent = me.nickname;
   el("balance").textContent = me.balance;
@@ -109,7 +117,6 @@ async function load() {
   el("overview").textContent = me.admin
     ? "플레이어 " + me.admin.players + "명 · 진행 중인 짝 맞추기 " + me.admin.active + "건"
     : "";
-  owner = me.id;
   el("guide").textContent = "10초 동안 카드 위치를 기억한 뒤 20초 안에 12쌍을 찾으세요. 한 쌍당 30점, 8~11쌍은 80점, 12쌍은 140점을 추가로 받아요. 최대 500점!";
   if (mini && me.game && (!me.game.done || sessionStorage.getItem("memory") === me.game.id)) await start("state");
   selects.forEach((s) => {
@@ -177,7 +184,28 @@ el("credentials").onsubmit = (e) => {
     );
   }).finally(() => (el("submit").disabled = false));
 };
-el("logout").onclick = () =>
+let choice;
+const options = document.querySelectorAll("[data-choice]");
+for (const button of options) button.onclick = () => {
+  choice = button.dataset.choice;
+  for (const option of options) option.setAttribute("aria-pressed", String(option === button));
+  el("claim").disabled = false;
+  el("claim").textContent = button.querySelector("b").textContent + " 덱 받기";
+};
+el("claim").onclick = () => {
+  if (!choice || !confirm(el("claim").textContent + "를 확정할까요? 지급 후에는 변경할 수 없습니다.")) return;
+  for (const button of [...options, el("claim")]) button.disabled = true;
+  run(async () => {
+    const result = await api("starter", { owner, choice });
+    channel?.postMessage("starter");
+    await load();
+    notify(result.slot === null ? "50장을 받았습니다. 덱 편집에서 스타터 불러오기를 이용하세요." :
+      "50장을 받았습니다. 프리셋 " + (result.slot + 1) + "에 저장했습니다.");
+  }).finally(() => {
+    for (const button of [...options, el("claim")]) button.disabled = false;
+  });
+};
+el("switch").onclick = el("logout").onclick = () =>
   run(async () => {
     await api("logout");
     channel?.postMessage("logout");

@@ -86,16 +86,22 @@ function createMatchServer({ random, now, auth } = {}) {
         const result = await auth.handle(request, response, action, body);
         return send(response, 200, result.ok ? result : players.handle(result.user, action, body));
       }
+      const uid = auth && pathname.startsWith("/api/matches") ? await auth.matchUser(request) : undefined;
+      async function submittedDeck() {
+        const ids = (await readBody(request))?.deck;
+        players?.requireOwned(uid, ids);
+        return ids;
+      }
       const token = request.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
       if (pathname === "/api/matches" && method === "POST") {
-        return send(response, 201, store.create((await readBody(request))?.deck));
+        return send(response, 201, store.create(await submittedDeck(), uid));
       }
       const route = pathname.match(/^\/api\/matches\/([A-Za-z0-9_-]+)(?:\/(join|actions))?$/);
       if (route) {
         const [, id, action] = route;
-        if (!action && method === "GET") return send(response, 200, store.state(id, token));
-        if (action === "join" && method === "POST") return send(response, 200, store.join(id, (await readBody(request))?.deck));
-        if (action === "actions" && method === "POST") return send(response, 200, store.act(id, token, await readBody(request)));
+        if (!action && method === "GET") return send(response, 200, store.state(id, token, uid));
+        if (action === "join" && method === "POST") return send(response, 200, store.join(id, await submittedDeck(), uid));
+        if (action === "actions" && method === "POST") return send(response, 200, store.act(id, token, await readBody(request), uid));
       }
       if (method === "GET" && /^\/assets\/(?:[A-Z]+-[A-Z0-9]+|Card_Backside|Background|menu-(?:arena|deck|acquire|tutorial))\.webp$/.test(pathname)) {
         let image;
@@ -134,6 +140,7 @@ async function main() {
   const port = Number(process.env.PORT ?? process.env.STELLIVE_PORT ?? 3000);
   const host = process.env.STELLIVE_HOST ?? (process.env.PORT ? "0.0.0.0" : "127.0.0.1");
   const config = configuredAuth();
+  if (!config && process.env.NODE_ENV === "production") throw Error("Production requires account authentication");
   const server = createMatchServer({ auth: config && await createAuth(config) });
   server.listen(port, host, () => console.log(`Stellive match server listening on ${host}:${server.address().port}`));
   for (const signal of ["SIGTERM", "SIGINT"]) {

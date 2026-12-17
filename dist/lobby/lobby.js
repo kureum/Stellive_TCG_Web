@@ -3,11 +3,12 @@
 const byId = (id) => document.getElementById(id);
 const cards = new Map(Object.values(catalog).filter(Array.isArray).flat().map((card) => [card.id, card]));
 const presets = deckRules.readPresets(cards);
-const inspected = presets.map((ids) => ids && deckRules.inspect(ids, cards));
+const inspected = presets.map((ids) => ids && deckRules.inspect(ids, cards, window.playerDecks?.inventory));
 let connecting = false;
 let waiting;
 let selected = inspected.findIndex((result) => result && !result.error);
 
+if (window.playerDecks && selected < 0) selected = 0;
 function draw() {
   const buttons = byId("presets").querySelectorAll("button");
   buttons.forEach((button) => button.setAttribute("aria-pressed", Number(button.dataset.preset) === selected));
@@ -35,7 +36,7 @@ byId("presets").innerHTML = inspected.map((entry, index) => {
   const status = !entry ? "저장된 덱 없음" : entry.error ? "미완성 덱" : "사용 가능";
   const counts = entry ? `방송 ${entry.groups.Broadcast.length} / 9 · 메인 ${entry.groups.Main.length} / 40` : "";
   return `<button class="preset-row" data-preset="${index}">${image}<span><strong>프리셋 ${index + 1}${idol ? " · " + idol.name : ""}</strong><small>${status}</small></span><span class="preset-count">${counts}</span></button>`;
-}).join("") + '<button class="preset-row" data-preset="-1"><span class="preset-slot" aria-hidden="true">✦</span><span><strong>검수용 대전</strong><small>검수용 덱</small></span></button>';
+}).join("") + (window.playerDecks ? "" : '<button class="preset-row" data-preset="-1"><span class="preset-slot" aria-hidden="true">✦</span><span><strong>검수용 대전</strong><small>검수용 덱</small></span></button>');
 for(const p of window.playerDecks?.presets ?? []){
   byId("presets").querySelector('[data-preset="'+p.slot+'"] strong').textContent=p.name;
 }
@@ -107,7 +108,9 @@ async function connect(operation, saved) {
     checkRoom();
   } catch (error) {
     if (saved && (error.status === 401 || error.status === 404)) onlineMatch.forget(saved);
-    status(error.status === 404 ? "해당 방을 찾을 수 없습니다."
+    status(error.status === 401 ? "다시 로그인해 주세요."
+      : error.status === 403 ? "보유 카드와 수량을 확인하세요."
+      : error.status === 404 ? "해당 방을 찾을 수 없습니다."
       : error.status === 409 ? "이미 두 사람이 참가한 방입니다."
       : "접속하지 못했습니다. 덱과 방 코드를 확인한 뒤 다시 시도하세요.");
   } finally {
@@ -117,6 +120,7 @@ async function connect(operation, saved) {
 }
 
 function enterRoom(code) {
+  if (selected < 0 && window.playerDecks) return;
   if (selected >= 0 && inspected[selected]?.error !== "") return;
   const deck = selected < 0
     ? Object.values(deckRules.reviewDeck(byId("review-idol").value, cards, catalog)).flat().map(({ id }) => id)
